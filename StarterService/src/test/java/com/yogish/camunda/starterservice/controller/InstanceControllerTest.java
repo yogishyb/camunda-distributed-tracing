@@ -1,17 +1,22 @@
 package com.yogish.camunda.starterservice.controller;
 
 import com.yogish.camunda.starterservice.dto.response.InstanceStartResponseDto;
+import com.yogish.camunda.starterservice.dto.response.MessagePublishedResponse;
 import com.yogish.camunda.starterservice.service.InstanceService;
 import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.starterservice.service.StartInstanceCommand;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class InstanceControllerTest {
@@ -26,15 +31,46 @@ class InstanceControllerTest {
     @Test
     void forwardsMultipartRequestAsServiceCommand() throws Exception {
         String payload = "{\"name\":\"café\"}";
-        StartInstanceCommand command = new StartInstanceCommand("PAYMENT_PROCESSOR", "LATEST", "CLIENT-A", "PAYMENT-V1", payload);
-        when(service.startInstance(command)).thenReturn(new InstanceStartResponseDto("123", "PAYMENT_PROCESSOR", 1));
+        when(service.startInstance(any())).thenReturn(new InstanceStartResponseDto("123", "PAYMENT_PROCESSOR", 1));
         mvc.perform(multipart("/start")
                 .file(new MockMultipartFile("payloadFile", "payment.json", "application/json",
                         payload.getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("workflowVersion", "LATEST")
                 .param("clientCode", "CLIENT-A").param("schemaId", "PAYMENT-V1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.instanceId").value("123"));
-        verify(service).startInstance(command);
+        ArgumentCaptor<StartInstanceCommand> captured = ArgumentCaptor.captor();
+        verify(service).startInstance(captured.capture());
+        StartInstanceCommand command = captured.getValue();
+        assertEquals(payload, command.incomingMessage().payload());
+        assertEquals("PAYMENT-V1", command.incomingMessage().attributes().get("schemaId").asText());
+        assertEquals("CLIENT-A", command.incomingMessage().attributes().get("clientCode").asText());
+    }
+
+    @Test
+    void acceptsGenericInputsWithoutPaymentFields() throws Exception {
+        mvc.perform(post("/start").contentType("application/json").content("""
+                {"workflowName":"insurance","incomingMessage":{"messageName":"claim",
+                 "payload":"{}","attributes":{"tenantId":"ACME","revision":2}}}
+                """)).andExpect(status().isOk());
+        verify(service).startInstance(argThat(command ->
+                command.incomingMessage().attributes().get("revision").intValue() == 2));
+    }
+
+    @Test
+    void acceptsMessagesWithoutPromisingCorrelation() throws Exception {
+        when(service.publishMessage(any())).thenReturn(new MessagePublishedResponse("m", "25"));
+        mvc.perform(post("/messages").contentType("application/json").content("""
+                {"correlationKey":"p1","incomingMessage":{"messageId":"m","messageName":"approval","payload":"{}"}}
+                """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.messageKey").value("25"));
+        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()));
+    }
+
+    @Test
+    void rejectsInvalidCorrelation() throws Exception {
+        mvc.perform(post("/messages").contentType("application/json").content("""
+                {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"messageName":"approval","payload":"{}"}}
+                """)).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
     }
 
     @Test

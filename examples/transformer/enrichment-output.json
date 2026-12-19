@@ -1,0 +1,9 @@
+{
+  "transactionId": "PAY001",
+  "amount": 150000,
+  "validationStatus": "APPROVED",
+  "riskScore": 25,
+  "customerId": "CUST001",
+  "requiresApproval": false,
+  "clientCode": "CLIENT-A"
+}

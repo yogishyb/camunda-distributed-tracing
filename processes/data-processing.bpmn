@@ -1,65 +1,94 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
-             xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
-             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
-             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
-             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
-             targetNamespace="https://yogish.dev/camunda">
+<?xml version='1.0' encoding='UTF-8'?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda">
   <process id="data-processing" isExecutable="true">
-    <startEvent id="start"><outgoing>flow0</outgoing></startEvent>
-    <serviceTask id="data-validator" name="data validator">
-      <extensionElements><zeebe:taskDefinition type="data-validator" retries="3"/></extensionElements>
-      <incoming>flow0</incoming>
-      <outgoing>flow1</outgoing>
+    <startEvent id="Start" name="">
+      <outgoing>F0</outgoing>
+    </startEvent>
+    <serviceTask id="Validate" name="data-validator">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-validator" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="validation"/>
+          <zeebe:header key="decisionId" value="payment-schema-registry"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: messageData.paymentReceived.payload, lookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerInput"/>
+          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F0</incoming>
+      <outgoing>F1</outgoing>
     </serviceTask>
-    <serviceTask id="data-transformer" name="data transformer">
-      <extensionElements><zeebe:taskDefinition type="data-transformer" retries="3"/></extensionElements>
-      <incoming>flow1</incoming>
-      <outgoing>flow2</outgoing>
+    <serviceTask id="Transform" name="data-transformer">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="transformation"/>
+          <zeebe:header key="mappingName" value="payment-to-notification"/>
+          <zeebe:header key="mappingVersion" value="2"/>
+          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&quot;id&quot;: $p.paymentId, &quot;recipient&quot;: $p.beneficiary.name, &quot;amount&quot;: $p.amount, &quot;currency&quot;: uppercase($p.currency), &quot;notification&quot;: &quot;Payment &quot; + $p.paymentId + &quot; for &quot; + $p.beneficiary.name}"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:output source="=result.transformation" target="workerOutputData.transformation"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F1</incoming>
+      <outgoing>F2</outgoing>
     </serviceTask>
-    <serviceTask id="mail-notification" name="mail notification">
-      <extensionElements><zeebe:taskDefinition type="mail-notification" retries="3"/></extensionElements>
-      <incoming>flow2</incoming>
-      <outgoing>flow3</outgoing>
+    <serviceTask id="Notify" name="mail-notification">
+      <extensionElements>
+        <zeebe:taskDefinition type="mail-notification" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="notification"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerInput"/>
+          <zeebe:output source="=result.notification" target="workerOutputData.notification"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F2</incoming>
+      <outgoing>F3</outgoing>
     </serviceTask>
-    <endEvent id="end"><incoming>flow3</incoming></endEvent>
-    <sequenceFlow id="flow0" sourceRef="start" targetRef="data-validator"/>
-    <sequenceFlow id="flow1" sourceRef="data-validator" targetRef="data-transformer"/>
-    <sequenceFlow id="flow2" sourceRef="data-transformer" targetRef="mail-notification"/>
-    <sequenceFlow id="flow3" sourceRef="mail-notification" targetRef="end"/>
+    <endEvent id="Done" name="">
+      <incoming>F3</incoming>
+    </endEvent>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate"/>
+    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Transform"/>
+    <sequenceFlow id="F2" sourceRef="Transform" targetRef="Notify"/>
+    <sequenceFlow id="F3" sourceRef="Notify" targetRef="Done"/>
   </process>
   <bpmndi:BPMNDiagram id="diagram">
     <bpmndi:BPMNPlane id="plane" bpmnElement="data-processing">
-      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
-        <dc:Bounds x="82" y="82" width="36" height="36"/>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="52" y="142" width="36" height="36"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="data-validator_di" bpmnElement="data-validator">
-        <dc:Bounds x="210" y="60" width="100" height="80"/>
+      <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
+        <dc:Bounds x="170" y="122" width="120" height="76"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="data-transformer_di" bpmnElement="data-transformer">
-        <dc:Bounds x="370" y="60" width="100" height="80"/>
+      <bpmndi:BPMNShape id="Transform_di" bpmnElement="Transform">
+        <dc:Bounds x="360" y="122" width="120" height="76"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="mail-notification_di" bpmnElement="mail-notification">
-        <dc:Bounds x="530" y="60" width="100" height="80"/>
+      <bpmndi:BPMNShape id="Notify_di" bpmnElement="Notify">
+        <dc:Bounds x="540" y="122" width="120" height="76"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
-        <dc:Bounds x="722" y="82" width="36" height="36"/>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
+        <dc:Bounds x="742" y="142" width="36" height="36"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="edge0" bpmnElement="flow0">
-        <di:waypoint x="118" y="100"/>
-        <di:waypoint x="210" y="100"/>
+      <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
+        <di:waypoint x="88" y="160"/>
+        <di:waypoint x="170" y="160"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="edge1" bpmnElement="flow1">
-        <di:waypoint x="310" y="100"/>
-        <di:waypoint x="370" y="100"/>
+      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
+        <di:waypoint x="290" y="160"/>
+        <di:waypoint x="360" y="160"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="edge2" bpmnElement="flow2">
-        <di:waypoint x="470" y="100"/>
-        <di:waypoint x="530" y="100"/>
+      <bpmndi:BPMNEdge id="Edge2" bpmnElement="F2">
+        <di:waypoint x="480" y="160"/>
+        <di:waypoint x="540" y="160"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="edge3" bpmnElement="flow3">
-        <di:waypoint x="630" y="100"/>
-        <di:waypoint x="722" y="100"/>
+      <bpmndi:BPMNEdge id="Edge3" bpmnElement="F3">
+        <di:waypoint x="660" y="160"/>
+        <di:waypoint x="742" y="160"/>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

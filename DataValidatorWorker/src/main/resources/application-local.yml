@@ -6,4 +6,6 @@ camunda:
 worker:
   job-type: data-validator
 
-  schema-decision-id: payment-schema-registry
+observability:
+  tracing:
+    otlp-endpoint: http://localhost:4318/v1/traces

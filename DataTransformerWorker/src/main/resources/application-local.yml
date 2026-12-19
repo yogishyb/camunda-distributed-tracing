@@ -5,3 +5,7 @@ camunda:
 
 worker:
   job-type: data-transformer
+
+observability:
+  tracing:
+    otlp-endpoint: http://localhost:4318/v1/traces

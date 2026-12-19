@@ -1,6 +1,10 @@
 # Observability and tracing
 
-## What is already implemented
+## Workflow instrumentation
+
+The starter and three workers now use a shared OpenTelemetry SDK configuration. See [Distributed tracing implementation](distributed-tracing.md) for the actual workflow tracing and its verification steps.
+
+## Standalone demo
 
 `StarterService/src/main/java/com/yogish/camunda/starterservice/WebhookTracingDemo.java` is a standalone Java `main` that creates an OpenTelemetry SDK and manually builds a `deliver-webhook` span with children `validate-payload`, `send-http-request`, and `update-delivery-status`. Calls are simulated with sleeps; it does not yet call a real webhook endpoint or start a Camunda process.
 
@@ -12,13 +16,13 @@ The [Collector config](../Infrastructure/otel-collector-config.yml) defines OTLP
 
 | Signal | Receivers | Processor | Exporters |
 | --- | --- | --- | --- |
-| Traces | OTLP | Batch | Elasticsearch, debug, OTLP → Jaeger |
-| Logs | OTLP | Batch | Elasticsearch, debug |
-| Metrics | OTLP | Batch | Elasticsearch, debug |
+| Traces | OTLP | Batch | debug, OTLP → Jaeger |
+| Logs | OTLP | Batch | debug |
+| Metrics | OTLP | Batch | debug |
 
 The direct Elasticsearch exporter uses `mapping.mode: otel`. The `otlp/jaeger` exporter targets `jaeger:4317` with plaintext gRPC inside the Compose network. Jaeger is configured with `SPAN_STORAGE_TYPE: elasticsearch` and `ES_SERVER_URLS: http://elasticsearch:9200`.
 
-**The same trace is currently exported twice:** directly from Collector to Elasticsearch in OTel format, and through Jaeger, which writes its own Jaeger-format indices to Elasticsearch. Jaeger Query uses its own indices; it cannot automatically query the Collector's OTel-formatted indices. This duplication is the **current configuration**, not the preferred long-term architecture. For a single trace storage path, remove `elasticsearch` from the **traces** exporters (but leave it for logs/metrics), so only Jaeger writes trace documents. Do this deliberately after validating the dashboards and desired query flows.
+Traces are sent to Jaeger and the debug exporter. Jaeger stores its spans in Elasticsearch. An Elasticsearch exporter is defined but is not enabled in any pipeline. Logs and metrics are routed only to the debug exporter; the application SDK in this change exports traces only.
 
 The `Infrastructure/init-elasticsearch.sh` script creates an index template for `traces-generic-*` (single shard, zero replicas), then exits. This is a one-time Compose initialization task; a successful exited status is expected.
 
@@ -35,10 +39,9 @@ Open [Jaeger](http://localhost:16686), choose service `webhook-service`, and sea
 
 ## What remains to build
 
-- Instrument actual Spring Boot HTTP handling, rather than only a standalone `main`.
-- Introduce a BPMN process in Camunda 8 and five independently running job workers.
-- Store/restore W3C trace context appropriately at asynchronous workflow boundaries (e.g. process variables) to relate worker spans.
-- Show relationships between process instance IDs, job IDs, business identifiers, and trace IDs.
-- Add error/retry and incident scenarios with correlated traces.
+- Verify the implemented three-worker workflow against a running Camunda cluster and Jaeger.
+- Extend tracing to future Kafka ingestion and explicit callback span links.
+- Decide how to correlate long-running workflows and human tasks.
+- Add production exporter, access control, retention and sampling configuration.
 
 Keep sensitive payload values and credentials out of span attributes and process variables.

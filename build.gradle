@@ -30,6 +30,7 @@ subprojects {
     ext['httpcore5.version'] = '5.4.4'
     // Align Jackson with Camunda 8.10.5 and the JSON schema validator.
     ext['jackson-bom.version'] = '2.22.3'
+    ext['opentelemetry.version'] = '1.47.0'
 
     dependencyManagement {
         imports {
@@ -50,6 +51,7 @@ subprojects {
 
         mockitoAgent 'org.mockito:mockito-core'
         testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testImplementation 'io.opentelemetry:opentelemetry-sdk-testing'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
@@ -65,6 +67,11 @@ subprojects {
             api 'io.camunda:camunda-client-java:8.10.5'
             api 'org.springframework:spring-context'
             api 'org.slf4j:slf4j-api'
+            api 'com.fasterxml.jackson.core:jackson-databind'
+            api 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+            api 'io.opentelemetry:opentelemetry-api'
+            api 'io.opentelemetry:opentelemetry-sdk'
+            implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
             implementation 'jakarta.annotation:jakarta.annotation-api'
         }
         return
@@ -90,15 +97,14 @@ subprojects {
 }
 
 project(':StarterService') {
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
+    sourceSets.test.resources.srcDir rootProject.file('processes')
     springBoot { mainClass = 'com.yogish.camunda.starterservice.StarterServiceApplication' }
     dependencies {
         implementation 'org.springframework.boot:spring-boot-starter-web'
         implementation 'org.springframework.boot:spring-boot-starter-validation'
         implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
-
-        implementation enforcedPlatform('io.opentelemetry:opentelemetry-bom:1.47.0')
-        implementation 'io.opentelemetry:opentelemetry-api'
-        implementation 'io.opentelemetry:opentelemetry-sdk'
+        // Standalone WebhookTracingDemo uses the exporter directly.
         implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
     }
 }
@@ -109,4 +115,14 @@ project(':DataValidatorWorker') {
         implementation 'com.networknt:json-schema-validator:2.0.8'
         implementation 'com.fasterxml.jackson.core:jackson-databind'
     }
+}
+
+project(':DataTransformerWorker') {
+    sourceSets.test.resources.srcDir rootProject.file('examples/transformer')
+    dependencies {
+        implementation 'com.schibsted.spt.data:jslt:0.1.14'
+    }
+
+    sourceSets.test.resources.srcDir rootProject.file('processes')
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
 }

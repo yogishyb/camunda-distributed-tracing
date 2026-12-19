@@ -2,6 +2,15 @@
 
 A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
+## Design discussion
+
+- [Architecture, design rationale, trade-offs and implementation plan](design-discussion/README.md) — Mermaid diagrams on GitHub.
+- [Visual HTML design document](design-discussion/index.html) — open locally in a browser; includes offline diagram previews and optional Mermaid rendering.
+
+## Workflow contracts and test data
+
+See the [four-root variable contract](design-discussion/contract.md) and [request fixtures and expected results](examples/payment-processor/requests/README.md). Deploy the updated BPMN models with the new workers. Older flat-variable processes require their previous workers until migrated.
+
 ## Run the three-worker example
 
 Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
@@ -29,8 +38,8 @@ StarterService separates multipart HTTP handling (`InstanceController`), the app
 | Module | Default worker.job-type | Behavior |
 |---|---|---|
 | DataValidatorWorker | data-validator | Evaluates the DMN registry and validates JSON against the registered schema |
-| DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
-| MailNotificationWorker | mail-notification | Logs the instance key and sets mailStatus to SIMULATED. No email is sent. |
+| DataTransformerWorker | data-transformer | Applies inline JSLT to payload and returns transformedPayload |
+| MailNotificationWorker | mail-notification | Logs the instance key and returns status SIMULATED. No email is sent. |
 
 All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Transient worker exceptions consume one retry with a five-second backoff. Permanent validation failures create an incident immediately with zero retries.
 
@@ -138,7 +147,6 @@ Use Compose service names and **container ports**, not host-published ports or l
 | Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
-| OTel Collector | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
 | Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
 | Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
@@ -173,32 +181,35 @@ unzip -p StarterService/build/libs/StarterService-1.0.0.jar META-INF/MANIFEST.MF
 
 These custom `buildSnapshot` and `buildRelease` tasks **package** applications but do **not** run tests; use `./gradlew test` separately. `buildRelease` does not remove previously built snapshot JARs; use `clean` to distinguish fresh outputs. See [Gradle guide](docs/gradle.md).
 
-### Telemetry flow as currently configured
+### Distributed tracing
+
+All four applications now use the common library's OpenTelemetry SDK and send OTLP/HTTP spans to the local Collector. The starter injects W3C trace context into the reserved `workflowContext` process variable. Each worker restores that context before running its business logic.
 
 ```text
-StarterService (manual demo: WebhookTracingDemo)
+StarterService + three worker applications
      | OTLP/HTTP: localhost:4318/v1/traces
      v
 OpenTelemetry Collector
-     |-----> Elasticsearch (OTel-format traces, logs, metrics)
+     |-----> debug exporter
      |-----> Jaeger OTLP ingestion
                      |
                      v
-                Elasticsearch (Jaeger storage format)
+                Elasticsearch (Jaeger storage)
                      ^
                      |
                  Jaeger Query UI
 ```
 
-**Important:** The checked-in collector config currently exports traces to **both** Elasticsearch and Jaeger, so data is stored in two formats. Jaeger does **not** automatically read the Collector Elasticsearch export's indices; it uses its own storage schema. The standalone demo creates simulated webhook spans; it is not yet a multi-service Camunda process.
+Add `-i` to the start request above to see the `X-Trace-Id` response header. Use that ID in Jaeger to find the workflow spans. See the [distributed tracing implementation guide](docs/distributed-tracing.md) for the context contract, lifecycle, failure behavior, and local verification steps.
 
-To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTracingDemo` from your IDE with the infrastructure running. The source hard-codes `http://localhost:4318/v1/traces`, which is appropriate when Java runs directly on the Mac (but not unmodified inside a container). See [Observability](docs/observability.md).
+The standalone `WebhookTracingDemo` remains available for experimenting with manual spans independently of the workflow.
 
 ## Detailed documentation
 
 - [Infrastructure and operations](docs/infrastructure.md) — start order, health, persistence, logs, cleanup, troubleshooting.
 - [Networking and IP addressing](docs/networking.md) — `localhost`, `127.0.0.1`, `127.0.0.2`, `0.0.0.0`, Docker DNS, ports, troubleshooting.
-- [Observability and tracing](docs/observability.md) — actual collector pipelines, Jaeger, Elasticsearch, testing.
+- [Observability and tracing](docs/observability.md) — collector pipelines, Jaeger, Elasticsearch, testing.
+- [Distributed tracing implementation](docs/distributed-tracing.md) — shared packages, W3C propagation, review and verification guide.
 - [Gradle multi-module project](docs/gradle.md) — wrapper, project layout, Boot JAR packaging, snapshot vs release.
 
 ## Roadmap
@@ -206,13 +217,45 @@ To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTra
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
 3. Extend the three-worker example to five workers.
-4. Propagate trace context across workflow/process variables with clear trust boundaries.
+4. Add Kafka ingestion and trace links for external callbacks.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 
 
    http://localhost:8080/start-service/swagger-ui/index.html
 
+## Stop and restart the local stack
 
+```bash
 docker compose -f Infrastructure/docker-compose.yml stop
 docker compose -f Infrastructure/docker-compose.yml start
+```
+
+## Workflow state transformation
+
+See the [design history, interview walkthrough and Modeler setup](docs/transformer.md). The payment-events workflow combines three messages and the validator result. [Sample JSLT and test data](examples/transformer) also cover an external validation callback.
+
+## Inline payment mapping
+
+In processes/data-processing.bpmn select Transform. Leave Inputs empty. JSLT reads the four workflow namespaces directly. The sample parses `.messageData.paymentReceived.payload` when it is a JSON string.
+
+Set all three static task headers together. For example:
+
+- `mappingName` = `payment-to-notification`
+- `mappingVersion` = `2`
+- `mappingExpression` = the inline JSLT in the BPMN (enter raw JSLT in Modeler)
+
+The deployed expression determines behavior. Increment the version when changing it.
+Name and version identify the mapping for diagnostics. There is no registry or
+uniqueness enforcement yet. Only deploy trusted expressions. Imports are disabled.
+All three mapping headers are required.
+
+The output mapping saves the result under `workerOutputData.transformation.transformedPayload`.
+Notify reads its notification field. Compare examples/payment-processor/requests/start.json
+with DataTransformerWorker/src/test/resources/notification-target.json using
+`./gradlew :DataTransformerWorker:test`.
+
+For a future designer, store versioned source and target message definitions with
+schemas and sample values. Pin both revisions in each mapping record. Resolve
+the exact mapping by tenant, name and version when the inline expression is absent.
+Keep inline expressions for existing deployments and use the same evaluator for preview.

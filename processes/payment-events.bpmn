@@ -1,0 +1,151 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda">
+  <message id="Message0" name="paymentReceived"/>
+  <message id="Message1" name="paymentApproved">
+    <extensionElements>
+      <zeebe:subscription correlationKey="=messageData.paymentReceived.attributes.paymentId"/>
+    </extensionElements>
+  </message>
+  <message id="Message2" name="paymentSettled">
+    <extensionElements>
+      <zeebe:subscription correlationKey="=messageData.paymentReceived.attributes.paymentId"/>
+    </extensionElements>
+  </message>
+  <process id="payment-events" isExecutable="true">
+    <startEvent id="Start" name="Receive payment">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=incomingMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=workflowContext" target="workflowContext"/>
+          <zeebe:output source="={}" target="workerOutputData"/>
+          <zeebe:output source="={}" target="decisions"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <outgoing>F0</outgoing>
+      <messageEventDefinition id="DefStart" messageRef="Message0"/>
+    </startEvent>
+    <serviceTask id="Validate" name="data-validator">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-validator" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="validation"/>
+          <zeebe:header key="decisionId" value="payment-schema-registry"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: messageData.paymentReceived.payload, lookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerInput"/>
+          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F0</incoming>
+      <outgoing>F1</outgoing>
+    </serviceTask>
+    <intermediateCatchEvent id="Catch1" name="paymentApproved">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=incomingMessage" target="messageData.paymentApproved"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F1</incoming>
+      <outgoing>F2</outgoing>
+      <messageEventDefinition id="DefCatch1" messageRef="Message1"/>
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="Catch2" name="paymentSettled">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=incomingMessage" target="messageData.paymentSettled"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F2</incoming>
+      <outgoing>F3</outgoing>
+      <messageEventDefinition id="DefCatch2" messageRef="Message2"/>
+    </intermediateCatchEvent>
+    <serviceTask id="Transform" name="data-transformer">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="transformation"/>
+          <zeebe:header key="mappingName" value="payment-settlement"/>
+          <zeebe:header key="mappingVersion" value="1"/>
+          <zeebe:header key="mappingExpression" value="def payload(value)&#10;  if (is-string($value)) from-json($value) else $value&#10;&#10;let payment = payload(.messageData.paymentReceived.payload)&#10;let approval = payload(.messageData.paymentApproved.payload)&#10;let settlement = payload(.messageData.paymentSettled.payload)&#10;&#10;if ($payment.paymentId == null or $payment.amount == null or&#10;    $approval.status == null or $settlement.status == null or&#10;    .workerOutputData.validation.valid != true)&#10;  error(&quot;Missing or invalid payment data&quot;)&#10;else {&#10;  &quot;transactionId&quot;: $payment.paymentId,&#10;  &quot;amount&quot;: $payment.amount,&#10;  &quot;approval&quot;: $approval.status,&#10;  &quot;settlement&quot;: $settlement.status,&#10;  &quot;validated&quot;: .workerOutputData.validation.valid,&#10;  &quot;notification&quot;: &quot;Payment &quot; + $payment.paymentId + &quot; is &quot; + $settlement.status&#10;}"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:output source="=result.transformation" target="workerOutputData.transformation"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F3</incoming>
+      <outgoing>F4</outgoing>
+    </serviceTask>
+    <serviceTask id="Notify" name="mail-notification">
+      <extensionElements>
+        <zeebe:taskDefinition type="mail-notification" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="notification"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerInput"/>
+          <zeebe:output source="=result.notification" target="workerOutputData.notification"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F4</incoming>
+      <outgoing>F5</outgoing>
+    </serviceTask>
+    <endEvent id="Done" name="">
+      <incoming>F5</incoming>
+    </endEvent>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate"/>
+    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Catch1"/>
+    <sequenceFlow id="F2" sourceRef="Catch1" targetRef="Catch2"/>
+    <sequenceFlow id="F3" sourceRef="Catch2" targetRef="Transform"/>
+    <sequenceFlow id="F4" sourceRef="Transform" targetRef="Notify"/>
+    <sequenceFlow id="F5" sourceRef="Notify" targetRef="Done"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="payment-events">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="52" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
+        <dc:Bounds x="170" y="122" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch1_di" bpmnElement="Catch1">
+        <dc:Bounds x="402" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch2_di" bpmnElement="Catch2">
+        <dc:Bounds x="572" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Transform_di" bpmnElement="Transform">
+        <dc:Bounds x="700" y="122" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Notify_di" bpmnElement="Notify">
+        <dc:Bounds x="880" y="122" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
+        <dc:Bounds x="1082" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
+        <di:waypoint x="88" y="160"/>
+        <di:waypoint x="170" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
+        <di:waypoint x="290" y="160"/>
+        <di:waypoint x="402" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge2" bpmnElement="F2">
+        <di:waypoint x="438" y="160"/>
+        <di:waypoint x="572" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge3" bpmnElement="F3">
+        <di:waypoint x="608" y="160"/>
+        <di:waypoint x="700" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge4" bpmnElement="F4">
+        <di:waypoint x="820" y="160"/>
+        <di:waypoint x="880" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge5" bpmnElement="F5">
+        <di:waypoint x="1000" y="160"/>
+        <di:waypoint x="1082" y="160"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

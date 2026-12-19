@@ -1,6 +1,6 @@
 package com.yogish.camunda.datavalidator.schema;
 
-import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
