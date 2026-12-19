@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Configuration;
 public class CamundaConfiguration {
     @Bean(destroyMethod = "close")
     public CamundaClient camundaClient(
-            @Value("${camunda.client.grpc-address:http://localhost:26500}") URI grpc,
-            @Value("${camunda.client.rest-address:http://localhost:8088}") URI rest) {
+            @Value("${camunda.client.grpc-address}") URI grpc,
+            @Value("${camunda.client.rest-address}") URI rest) {
         return CamundaClient.newClientBuilder()
                 .grpcAddress(grpc).restAddress(rest)
                 .preferRestOverGrpc(false).build();

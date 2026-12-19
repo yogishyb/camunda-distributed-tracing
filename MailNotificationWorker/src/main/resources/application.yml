@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: mail-notification-worker
+  profiles:
+    active: local
+  main:
+    keep-alive: true

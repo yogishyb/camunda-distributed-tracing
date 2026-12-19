@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: data-validator-worker
+  profiles:
+    active: local
+  main:
+    keep-alive: true
