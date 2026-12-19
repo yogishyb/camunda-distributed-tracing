@@ -33,19 +33,19 @@ public class DataValidatorWorker extends AbstractJobHandler<ValidationInput, Val
         if (decisionId == null || decisionId.isBlank()) {
             throw new NonRetryableJobException("Missing decisionId task header");
         }
-        if (input.payload() == null || input.payload().isBlank()
-                || input.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 262_144) {
-            throw new NonRetryableJobException("Invalid payload");
+        if (input.payloadToValidate() == null || input.payloadToValidate().isBlank()
+                || input.payloadToValidate().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 262_144) {
+            throw new NonRetryableJobException("Invalid workerConfig.payloadToValidate");
         }
-        if (input.lookupParameters() == null || input.lookupParameters().isEmpty()
-                || input.lookupParameters().values().stream().anyMatch(value ->
+        if (input.dmnLookupParameters() == null || input.dmnLookupParameters().isEmpty()
+                || input.dmnLookupParameters().values().stream().anyMatch(value ->
                     value == null || value.isNull() || value.isTextual() && value.asText().isBlank())) {
-            throw new NonRetryableJobException("Invalid decision inputs");
+            throw new NonRetryableJobException("Invalid workerConfig.dmnLookupParameters");
         }
         RegisteredSchema schema = tracing().inSpan("dmn.schema.lookup", SpanKind.CLIENT,
-                () -> registry.lookup(decisionId.strip(), input.lookupParameters(), context.tenantId()));
+                () -> registry.lookup(decisionId.strip(), input.dmnLookupParameters(), context.tenantId()));
         tracing().inSpan("json.schema.validate", SpanKind.INTERNAL,
-                () -> validators.getValidator(schema.schemaType()).validate(input.payload(), schema.schema()));
+                () -> validators.getValidator(schema.schemaType()).validate(input.payloadToValidate(), schema.schema()));
         return new ValidationOutput(true, schema.schemaType());
     }
 }

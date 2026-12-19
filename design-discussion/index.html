@@ -774,8 +774,8 @@
   F --&gt; G
   G --&gt; H</pre></details></figure></section><section id="workers"><h2 id="worker-contract">Worker contract</h2>
 <ol type="1">
-<li>Map one FEEL context to the task-local variable <code>workerInput</code>. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.</li>
-<li>The validator reads the static <code>decisionId</code> task header and passes only <code>workerInput.lookupParameters</code> into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.</li>
+<li>For validation and notification, map one FEEL context to the task-local variable <code>workerConfig</code>. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.</li>
+<li>The validator checks <code>workerConfig.payloadToValidate</code>. It reads the static <code>decisionId</code> task header and passes only <code>workerConfig.dmnLookupParameters</code> into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.</li>
 <li>The worker returns a typed result. The shared handler wraps it in <code>result.&lt;name&gt;</code>. It never sends the activated input or a snapshot of the process state back.</li>
 <li>Set <code>workerOutputName</code> to a simple identifier, for example validation. When missing or blank, the handler derives jobType_elementId, replaces punctuation with underscores and prefixes an underscore if needed. Verify uniqueness after normalization. Avoid FEEL reserved words.</li>
 <li>Configure the BPMN output mapping from <code>=result.validation</code> to <code>workerOutputData.validation</code>. Without this mapping the temporary result may propagate to the root. The header alone cannot change deployed BPMN. Future modeling tools can generate the source and target together. Explicit extra outputs are possible by author choice. Never map to workflowContext.</li>
@@ -792,13 +792,13 @@
 <tbody>
 <tr class="odd">
 <td>Validator</td>
-<td>payload, lookupParameters</td>
+<td>payloadToValidate, dmnLookupParameters</td>
 <td>valid, schemaType</td>
 <td>=workerOutputData.validation.valid</td>
 </tr>
 <tr class="even">
 <td>Transformer</td>
-<td>payload</td>
+<td>Four workflow roots, no input mapping</td>
 <td>transformedPayload</td>
 <td>=workerOutputData.transformation.transformedPayload</td>
 </tr>
@@ -818,7 +818,7 @@
 <g id="fig5-node1" class="node">
 <title>A</title>
 <path fill="#e5eef9" stroke="#34629a" d="M187.5,-396C187.5,-396 59.5,-396 59.5,-396 53.5,-396 47.5,-390 47.5,-384 47.5,-384 47.5,-372 47.5,-372 47.5,-366 53.5,-360 59.5,-360 59.5,-360 187.5,-360 187.5,-360 193.5,-360 199.5,-366 199.5,-372 199.5,-372 199.5,-384 199.5,-384 199.5,-390 193.5,-396 187.5,-396"/>
-<text text-anchor="middle" x="123.5" y="-374.9" font-family="Arial" font-size="12.00">FEEL maps workerInput</text>
+<text text-anchor="middle" x="123.5" y="-374.9" font-family="Arial" font-size="12.00">FEEL maps workerConfig</text>
 </g>
 <!-- B -->
 <g id="fig5-node2" class="node">
@@ -883,7 +883,7 @@
 </g>
 </svg>
 </div><figcaption>Task inputs remain local. BPMN explicitly persists the named output.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
-  A[&quot;FEEL maps workerInput&quot;]
+  A[&quot;FEEL maps workerConfig&quot;]
   B[&quot;Read typed job variables&quot;]
   C[&quot;Restore trace and resolve output name&quot;]
   D[&quot;Execute typed doWork&quot;]
@@ -1168,7 +1168,7 @@ post_fixture start unknown-schema</code></pre>
 </tr>
 </tbody>
 </table></div>
-<p>For each direct start, compare X-Trace-Id against Jaeger and instanceId against Operate. Check that decisions remains empty and that result and workerInput are absent from root state.</p>
+<p>For each direct start, compare X-Trace-Id against Jaeger and instanceId against Operate. Check that decisions remains empty and that result and workerConfig are absent from root state.</p>
 <h2 id="message-start-and-two-intermediate-messages">Message start and two intermediate messages</h2>
 <pre class="bash"><code>post_fixture messages/start message-start
 # Wait until payment-events is waiting for paymentApproved.

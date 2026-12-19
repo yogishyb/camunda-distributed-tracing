@@ -62,15 +62,29 @@ In payment-events.bpmn the message start maps `=incomingMessage` to `messageData
 
 ## Worker contract
 
-1. By default, map one FEEL context to the task-local variable `workerInput`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
-2. The validator reads the static `decisionId` task header and passes only `workerInput.lookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.
+Redeploy the updated BPMN before switching workers. Existing instances with the previous task mappings need migration or their original workers. For payment validation the task-local `workerConfig` contains two fields.
+
+```text
+={
+  payloadToValidate: messageData.paymentReceived.payload,
+  dmnLookupParameters: {
+    clientCode: messageData.paymentReceived.attributes.clientCode,
+    schemaId: messageData.paymentReceived.attributes.schemaId
+  }
+}
+```
+
+The payload remains a JSON string. The decision receives only the lookup parameters. The notification task keeps its own `workerConfig.payload` field. The transformer reads the workflow root directly.
+
+1. By default, map one FEEL context to the task-local variable `workerConfig`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
+2. The validator reads the static `decisionId` task header and passes only `workerConfig.dmnLookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.
 3. The worker returns a typed result. The shared handler wraps it in `result.<name>`. It never sends the activated input or a snapshot of the process state back.
 4. Set `workerOutputName` to a simple identifier, for example validation. When missing or blank, the handler derives jobType_elementId, replaces punctuation with underscores and prefixes an underscore if needed. Verify uniqueness after normalization. Avoid FEEL reserved words.
 5. Configure the BPMN output mapping from `=result.validation` to `workerOutputData.validation`. Without this mapping the temporary result may propagate to the root. The header alone cannot change deployed BPMN. Future modeling tools can generate the source and target together. Explicit extra outputs are possible by author choice. Never map to workflowContext.
 
 | Task | Input | Typed output | Next reference |
 |---|---|---|---|
-| Validator | payload, lookupParameters | valid, schemaType | =workerOutputData.validation.valid |
+| Validator | payloadToValidate, dmnLookupParameters | valid, schemaType | =workerOutputData.validation.valid |
 | Transformer | Four workflow roots, no input mapping | transformedPayload | =workerOutputData.transformation.transformedPayload |
 | Notification | payload from transformer | status | =workerOutputData.notification.status |
 

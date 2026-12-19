@@ -12,7 +12,7 @@
           <zeebe:header key="decisionId" value="payment-schema-registry"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: messageData.paymentReceived.payload, lookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerInput"/>
+          <zeebe:input source="={ payloadToValidate: messageData.paymentReceived.payload, dmnLookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
           <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>

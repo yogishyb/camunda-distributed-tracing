@@ -155,7 +155,7 @@ Task inputs remain local. BPMN explicitly persists the named output.
 
 ```mermaid
 flowchart TD
-  A["FEEL maps workerInput"]
+  A["FEEL maps workerConfig"]
   B["Read typed job variables"]
   C["Restore trace and resolve output name"]
   D["Execute typed doWork"]

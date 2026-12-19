@@ -83,13 +83,13 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     /** Workers may opt into a different input contract while keeping completion and tracing shared. */
     protected I readInput(ActivatedJob job, JobVariables variables, WorkerContext context) {
-        if (variables == null || variables.workerInput() == null || !variables.workerInput().isObject()) {
-            throw new NonRetryableJobException("Missing workerInput mapping");
+        if (variables == null || variables.workerConfig() == null || !variables.workerConfig().isObject()) {
+            throw new NonRetryableJobException("Missing workerConfig mapping");
         }
         try {
-            return MAPPER.treeToValue(variables.workerInput(), inputType);
+            return MAPPER.treeToValue(variables.workerConfig(), inputType);
         } catch (JsonProcessingException invalidInput) {
-            throw new NonRetryableJobException("Invalid workerInput mapping");
+            throw new NonRetryableJobException("Invalid workerConfig mapping");
         }
     }
 
