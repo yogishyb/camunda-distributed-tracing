@@ -29,9 +29,11 @@
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputName" value="first"/>
+          <zeebe:header key="mappingName" value="payment-id"/>
+          <zeebe:header key="mappingVersion" value="1"/>
+          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.paymentId"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
           <zeebe:output source="=result.first" target="workerOutputData.first"/>
         </zeebe:ioMapping>
       </extensionElements>
@@ -41,8 +43,12 @@
     <serviceTask id="B" name="data-transformer">
       <extensionElements>
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="mappingName" value="payment-recipient"/>
+          <zeebe:header key="mappingVersion" value="1"/>
+          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.beneficiary.name"/>
+        </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
           <zeebe:output source="=result.data_transformer_B" target="workerOutputData.data_transformer_B"/>
         </zeebe:ioMapping>
       </extensionElements>

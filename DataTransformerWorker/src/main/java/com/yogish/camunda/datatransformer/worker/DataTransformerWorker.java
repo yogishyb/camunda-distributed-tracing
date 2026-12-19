@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.yogish.camunda.common.worker.JobVariables;
 import io.camunda.client.api.response.ActivatedJob;
-import com.fasterxml.jackson.databind.node.TextNode;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.common.worker.AbstractJobHandler;
@@ -25,43 +24,23 @@ public class DataTransformerWorker extends AbstractJobHandler<TransformationInpu
 
     @Override
     protected TransformationInput readInput(ActivatedJob job, JobVariables variables, WorkerContext context) {
-        return switch (context.headers().getOrDefault("inputMode", "MAPPED_INPUT")) {
-            case "MAPPED_INPUT" -> super.readInput(job, variables, context);
-            case "WORKFLOW_STATE" -> {
-                if (variables == null) {
-                    throw new NonRetryableJobException("Invalid workflow variables");
-                }
-                try {
-                    JsonNode root = JSON.readTree(job.getVariables());
-                    if (!(root instanceof ObjectNode state)) {
-                        throw new NonRetryableJobException("Expected a workflow object");
-                    }
-                    state.retain("workflowContext", "messageData", "workerOutputData", "decisions");
-                    yield new TransformationInput(state);
-                } catch (JsonProcessingException invalid) {
-                    throw new NonRetryableJobException("Invalid workflow JSON");
-                }
+        if (variables == null) {
+            throw new NonRetryableJobException("Invalid workflow variables");
+        }
+        try {
+            JsonNode root = JSON.readTree(job.getVariables());
+            if (!(root instanceof ObjectNode state)) {
+                throw new NonRetryableJobException("Expected a workflow object");
             }
-            default -> throw new NonRetryableJobException("Unknown transformer inputMode");
-        };
+            state.retain("workflowContext", "messageData", "workerOutputData", "decisions");
+            return new TransformationInput(state);
+        } catch (JsonProcessingException invalid) {
+            throw new NonRetryableJobException("Invalid workflow JSON");
+        }
     }
 
     @Override
     protected TransformationOutput doWork(TransformationInput input, WorkerContext context) {
-        JsonNode payload = input.payload();
-        if (payload == null || payload.isNull()) {
-            throw new NonRetryableJobException("Missing payload");
-        }
-        var headers = context.headers();
-        if (!"WORKFLOW_STATE".equals(headers.get("inputMode"))
-                && !headers.containsKey("mappingName") && !headers.containsKey("mappingVersion")
-                && !headers.containsKey("mappingExpression")) {
-            if (!payload.isTextual()) {
-                throw new NonRetryableJobException("Legacy transformation requires text");
-            }
-            return new TransformationOutput(TextNode.valueOf(payload.textValue().strip()
-                    .toUpperCase(java.util.Locale.ROOT)));
-        }
-        return new TransformationOutput(WorkflowMapping.resolve(headers).apply(payload));
+        return new TransformationOutput(WorkflowMapping.resolve(context.headers()).apply(input.state()));
     }
 }

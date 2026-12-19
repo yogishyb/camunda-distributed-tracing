@@ -34,7 +34,7 @@ class RootMappingTest {
     }
 
     private Map<String, String> headers(String expression) {
-        return Map.of("workerOutputName", "transformation", "inputMode", "WORKFLOW_STATE",
+        return Map.of("workerOutputName", "transformation",
                 "mappingName", "enrichment", "mappingVersion", "1", "mappingExpression", expression);
     }
 

@@ -25,11 +25,10 @@
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputName" value="transformation"/>
           <zeebe:header key="mappingName" value="payment-to-notification"/>
-          <zeebe:header key="mappingVersion" value="1"/>
-          <zeebe:header key="mappingExpression" value="{&quot;id&quot;: .paymentId, &quot;recipient&quot;: .beneficiary.name, &quot;amount&quot;: .amount, &quot;currency&quot;: uppercase(.currency), &quot;notification&quot;: &quot;Payment &quot; + .paymentId + &quot; for &quot; + .beneficiary.name}"/>
+          <zeebe:header key="mappingVersion" value="2"/>
+          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&quot;id&quot;: $p.paymentId, &quot;recipient&quot;: $p.beneficiary.name, &quot;amount&quot;: $p.amount, &quot;currency&quot;: uppercase($p.currency), &quot;notification&quot;: &quot;Payment &quot; + $p.paymentId + &quot; for &quot; + $p.beneficiary.name}"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
           <zeebe:output source="=result.transformation" target="workerOutputData.transformation"/>
         </zeebe:ioMapping>
       </extensionElements>

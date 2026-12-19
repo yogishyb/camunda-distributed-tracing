@@ -90,7 +90,7 @@ class WorkflowContractTest {
                 assertEquals("workerOutputData." + name, output.getAttribute("target"));
                 assertTrue(targets.add(output.getAttribute("target")));
                 var inputs = task.getElementsByTagName("zeebe:input");
-                if (model.equals("payment-events") && type.equals("data-transformer")) {
+                if (type.equals("data-transformer")) {
                     assertEquals(0, inputs.getLength());
                 } else {
                     assertEquals("workerInput", ((Element) inputs.item(0)).getAttribute("target"));

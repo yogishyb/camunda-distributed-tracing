@@ -1,6 +1,6 @@
 # Workflow variable contract
 
-For the transformer exception, see [root mode and examples](../docs/transformer.md). Set inputMode to WORKFLOW_STATE on data-transformer to read the four roots below without workerInput. Keep output mappings in both modes.
+The [Data Transformer](../docs/transformer.md) always reads the four roots below. Leave its inputs empty and keep its output mapping.
 
 ## Data ownership
 
@@ -71,7 +71,7 @@ In payment-events.bpmn the message start maps `=incomingMessage` to `messageData
 | Task | Input | Typed output | Next reference |
 |---|---|---|---|
 | Validator | payload, lookupParameters | valid, schemaType | =workerOutputData.validation.valid |
-| Transformer | MAPPED_INPUT payload or WORKFLOW_STATE with no input mapping | transformedPayload | =workerOutputData.transformation.transformedPayload |
+| Transformer | Four workflow roots, no input mapping | transformedPayload | =workerOutputData.transformation.transformedPayload |
 | Notification | payload from transformer | status | =workerOutputData.notification.status |
 
 The examples use one small output per job to avoid stale full-map writes. Native nested targets preserve sibling fields. Parallel branches writing the same slot still conflict. Test the deployed engine with parallel-results.bpmn and both completion orders. Each loop iteration writing the same path replaces the previous result. History needs a separate design.

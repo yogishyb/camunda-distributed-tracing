@@ -230,21 +230,18 @@ See the [design history, interview walkthrough and Modeler setup](docs/transform
 
 ## Inline payment mapping
 
-In processes/data-processing.bpmn select Transform. The FEEL input mapping selects
-`messageData.paymentReceived.payload` as `workerInput.payload`. Change that source
-to reuse the expression with another message of the same shape. Text payloads must
-contain one JSON value. Nested strings stay unchanged unless JSLT calls from-json().
+In processes/data-processing.bpmn select Transform. Leave Inputs empty. JSLT reads the four workflow namespaces directly. The sample parses `.messageData.paymentReceived.payload` when it is a JSON string.
 
 Set all three static task headers together. For example:
 
 - `mappingName` = `payment-to-notification`
-- `mappingVersion` = `1`
+- `mappingVersion` = `2`
 - `mappingExpression` = the inline JSLT in the BPMN (enter raw JSLT in Modeler)
 
 The deployed expression determines behavior. Increment the version when changing it.
 Name and version identify the mapping for diagnostics. There is no registry or
 uniqueness enforcement yet. Only deploy trusted expressions. Imports are disabled.
-Omitting all three headers preserves legacy text uppercasing.
+All three mapping headers are required.
 
 The output mapping saves the result under `workerOutputData.transformation.transformedPayload`.
 Notify reads its notification field. Compare examples/payment-processor/requests/start.json

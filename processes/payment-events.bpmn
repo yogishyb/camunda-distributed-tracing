@@ -64,7 +64,6 @@
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputName" value="transformation"/>
-          <zeebe:header key="inputMode" value="WORKFLOW_STATE"/>
           <zeebe:header key="mappingName" value="payment-settlement"/>
           <zeebe:header key="mappingVersion" value="1"/>
           <zeebe:header key="mappingExpression" value="def payload(value)&#10;  if (is-string($value)) from-json($value) else $value&#10;&#10;let payment = payload(.messageData.paymentReceived.payload)&#10;let approval = payload(.messageData.paymentApproved.payload)&#10;let settlement = payload(.messageData.paymentSettled.payload)&#10;&#10;if ($payment.paymentId == null or $payment.amount == null or&#10;    $approval.status == null or $settlement.status == null or&#10;    .workerOutputData.validation.valid != true)&#10;  error(&quot;Missing or invalid payment data&quot;)&#10;else {&#10;  &quot;transactionId&quot;: $payment.paymentId,&#10;  &quot;amount&quot;: $payment.amount,&#10;  &quot;approval&quot;: $approval.status,&#10;  &quot;settlement&quot;: $settlement.status,&#10;  &quot;validated&quot;: .workerOutputData.validation.valid,&#10;  &quot;notification&quot;: &quot;Payment &quot; + $payment.paymentId + &quot; is &quot; + $settlement.status&#10;}"/>
