@@ -2,7 +2,6 @@
   "workflowName": "data-processing",
   "incomingMessage": {
     "messageId": "pay-001",
-    "messageName": "paymentReceived",
     "payload": "{\"paymentId\":\"PAY-000001\",\"amount\":1250.75,\"currency\":\"INR\",\"beneficiary\":{\"name\":\"Example Recipient\",\"accountId\":\"ACCT000123\"}}",
     "attributes": {
       "paymentId": "PAY-000001",

@@ -36,7 +36,7 @@ class WorkflowContractTest {
     @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
     void directStartsRoundTripWithFourRoots(String fixture) throws Exception {
         StartRequest request = fixture(fixture, StartRequest.class);
-        InboundMessage message = request.incomingMessage().toMessage();
+        InboundMessage message = request.incomingMessage().toMessage(TestRouting.ROUTES.forWorkflow(request.workflowName()));
         WorkflowVariables variables = WorkflowVariables.start(new WorkflowContext(
                 new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)), message);
         String encoded = zeebe.toJson(variables);
@@ -53,7 +53,12 @@ class WorkflowContractTest {
     @ValueSource(strings = {"message-start", "approval", "settlement", "wrong-key"})
     void onlyMessageStartCarriesContext(String fixture) throws Exception {
         CorrelationRequest request = fixture(fixture, CorrelationRequest.class);
-        InboundMessage message = request.incomingMessage().toMessage();
+        String name = switch (fixture) {
+            case "message-start" -> TestRouting.ROUTES.messageStart();
+            case "settlement" -> TestRouting.ROUTES.settlement();
+            default -> TestRouting.ROUTES.approval();
+        };
+        InboundMessage message = request.incomingMessage().toMessage(name);
         boolean start = fixture.equals("message-start");
         Object envelope = start ? new MessageStartVariables(message, new WorkflowContext(null))
                 : new MessageVariables(message);

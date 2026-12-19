@@ -25,7 +25,7 @@ class InstanceControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, TestRouting.ROUTES)).build();
     }
 
     @Test
@@ -49,26 +49,43 @@ class InstanceControllerTest {
     @Test
     void acceptsGenericInputsWithoutPaymentFields() throws Exception {
         mvc.perform(post("/start").contentType("application/json").content("""
-                {"workflowName":"insurance","incomingMessage":{"messageName":"claim",
+                {"workflowName":"insurance","incomingMessage":{
                  "payload":"{}","attributes":{"tenantId":"ACME","revision":2}}}
                 """)).andExpect(status().isOk());
         verify(service).startInstance(argThat(command ->
+                command.incomingMessage().messageName().equals("startMessage") &&
                 command.incomingMessage().attributes().get("revision").intValue() == 2));
     }
 
     @Test
     void acceptsMessagesWithoutPromisingCorrelation() throws Exception {
         when(service.publishMessage(any())).thenReturn(new MessagePublishedResponse("m", "25"));
-        mvc.perform(post("/messages").contentType("application/json").content("""
-                {"correlationKey":"p1","incomingMessage":{"messageId":"m","messageName":"approval","payload":"{}"}}
+        mvc.perform(post("/messages/approval").contentType("application/json").content("""
+                {"correlationKey":"p1","incomingMessage":{"messageId":"m","payload":"{}"}}
                 """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.messageKey").value("25"));
-        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()));
+        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()
+                && command.incomingMessage().messageName().equals("paymentApproved")));
+    }
+
+    @Test
+    void selectsServerRoutesForStartAndSettlement() throws Exception {
+        String body = """
+                {"correlationKey":"p1","incomingMessage":{"payload":"{}"}}
+                """;
+        mvc.perform(post("/messages/start").contentType("application/json").content(body))
+                .andExpect(status().isAccepted());
+        mvc.perform(post("/messages/settlement").contentType("application/json").content(body))
+                .andExpect(status().isAccepted());
+        verify(service).publishStartMessage(argThat(command ->
+                command.incomingMessage().messageName().equals("paymentReceived")));
+        verify(service).publishMessage(argThat(command ->
+                command.incomingMessage().messageName().equals("paymentSettled")));
     }
 
     @Test
     void rejectsInvalidCorrelation() throws Exception {
-        mvc.perform(post("/messages").contentType("application/json").content("""
-                {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"messageName":"approval","payload":"{}"}}
+        mvc.perform(post("/messages/approval").contentType("application/json").content("""
+                {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"payload":"{}"}}
                 """)).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }

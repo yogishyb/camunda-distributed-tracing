@@ -11,6 +11,10 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 
 See the [four-root variable contract](design-discussion/contract.md) and [request fixtures and expected results](examples/payment-processor/requests/README.md). Deploy the updated BPMN models with the new workers. Older flat-variable processes require their previous workers until migrated.
 
+## Server-side message routing
+
+Omit `messageName` from JSON and file uploads. Configure the internal names under `ingestion` in [application-local.yml](StarterService/src/main/resources/application-local.yml). Direct starts use the workflow ID with a default slot of `startMessage`. The message start uses `POST /start-service/messages/start`. Replace the old generic callback URL with `POST /start-service/messages/approval` or `POST /start-service/messages/settlement`. Send the correlation key and incoming message as shown in the [request examples](examples/payment-processor/requests/README.md).
+
 ## Run the three-worker example
 
 Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.

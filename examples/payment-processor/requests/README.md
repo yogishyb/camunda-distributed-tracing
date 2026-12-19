@@ -28,10 +28,10 @@ For each direct start, compare X-Trace-Id against Jaeger and instanceId against 
 ```bash
 post_fixture messages/start message-start
 # Wait until payment-events is waiting for paymentApproved.
-post_fixture messages wrong-key
+post_fixture messages/approval wrong-key
 # Verify the instance still waits, then continue.
-post_fixture messages approval
-post_fixture messages settlement
+post_fixture messages/approval approval
+post_fixture messages/settlement settlement
 ```
 
 Expect HTTP 202 acknowledgements with message keys. Search Operate for payment-events. Wrong-key uses TTL zero and cannot match PAY-000001. After approval and settlement check that all three messageData entries survive and no incomingMessage is left at root. The original workflowContext.traceContext.traceparent should remain unchanged across both events. Message start and callbacks each return their own trace ID. Look up the start trace for downstream job spans. The mocked notification finishes the process.
@@ -46,8 +46,8 @@ for file in malformed-payment invalid-payment; do
     -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
     -F "payloadFile=@examples/payment-processor/$file.json;type=application/json"
 done
-curl -i -sS "$base/messages" -H 'Content-Type: application/json' \
-  -d '{"correlationKey":"","ttlSeconds":-1,"incomingMessage":{"messageName":"paymentApproved","payload":"{}"}}'
+curl -i -sS "$base/messages/approval" -H 'Content-Type: application/json' \
+  -d '{"correlationKey":"","ttlSeconds":-1,"incomingMessage":{"payload":"{}"}}'
 ```
 
 The two files should give separate zero-retry incidents for syntax and schema violations. The invalid HTTP request should return 400 before publishing. Automated tests also cover retry budgets, absent mappings, trace scope cleanup, invalid versions and bad encodings. Real engine correlation, deployed DMN evaluation, span export and parallel completion ordering require the running stack.

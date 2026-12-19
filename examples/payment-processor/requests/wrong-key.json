@@ -3,7 +3,6 @@
   "ttlSeconds": 0,
   "incomingMessage": {
     "messageId": "wrong-001",
-    "messageName": "paymentApproved",
     "payload": "{\"status\":\"APPROVED\"}",
     "attributes": {}
   }

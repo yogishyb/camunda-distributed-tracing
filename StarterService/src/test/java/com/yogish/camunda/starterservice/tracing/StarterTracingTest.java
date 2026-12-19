@@ -3,6 +3,7 @@ package com.yogish.camunda.starterservice.tracing;
 import com.yogish.camunda.common.model.WorkflowVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.starterservice.controller.InstanceController;
+import com.yogish.camunda.starterservice.controller.TestRouting;
 import com.yogish.camunda.starterservice.service.impl.CamundaInstanceService;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep3;
@@ -37,20 +38,20 @@ class StarterTracingTest {
                     .setTracerProvider(provider).build());
             CamundaClient client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
             CreateProcessInstanceCommandStep3 selected = client.newCreateInstanceCommand()
-                    .bpmnProcessId("payment").latestVersion();
+                    .bpmnProcessId("data-processing").latestVersion();
             ProcessInstanceEvent instance = mock(ProcessInstanceEvent.class);
             when(instance.getProcessInstanceKey()).thenReturn(123L);
-            when(instance.getBpmnProcessId()).thenReturn("payment");
+            when(instance.getBpmnProcessId()).thenReturn("data-processing");
             when(instance.getVersion()).thenReturn(1);
             when(selected.variables(any(WorkflowVariables.class)).send().join()).thenReturn(instance);
             clearInvocations(selected);
 
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                    new InstanceController(new CamundaInstanceService(client, tracing)))
+                    new InstanceController(new CamundaInstanceService(client, tracing), TestRouting.ROUTES))
                     .addFilters(new WorkflowTraceFilter(tracing)).build();
             MvcResult result = mvc.perform(multipart("/start/file")
                     .file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
-                    .param("workflowName", "payment")
+                    .param("workflowName", "data-processing")
                     .param("clientCode", "CLIENT-A")
                     .param("schemaId", "PAYMENT-V1")
                     .header("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"))

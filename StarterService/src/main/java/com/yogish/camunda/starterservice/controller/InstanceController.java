@@ -1,6 +1,7 @@
 package com.yogish.camunda.starterservice.controller;
 
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.yogish.camunda.starterservice.config.MessageRouting;
 import com.yogish.camunda.starterservice.dto.CorrelationRequest;
 import com.yogish.camunda.starterservice.dto.MessageRequest;
 import com.yogish.camunda.starterservice.dto.StartInstanceDto;
@@ -32,7 +33,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class InstanceController {
     private final InstanceService instanceService;
 
-    public InstanceController(InstanceService instanceService) {
+    private final MessageRouting routing;
+
+    public InstanceController(InstanceService instanceService, MessageRouting routing) {
+        this.routing = routing;
         this.instanceService = instanceService;
     }
 
@@ -54,7 +58,7 @@ public class InstanceController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected UTF-8 JSON");
         }
 
-        MessageRequest message = new MessageRequest(null, request.getMessageName(), payload, Map.of(
+        MessageRequest message = new MessageRequest(null, payload, Map.of(
                 "clientCode", TextNode.valueOf(request.getClientCode().strip()),
                 "schemaId", TextNode.valueOf(request.getSchemaId().strip())));
         return createInstance(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
@@ -69,31 +73,37 @@ public class InstanceController {
         checkSize(request.incomingMessage());
         try {
             return instanceService.startInstance(new StartInstanceCommand(request.workflowName(),
-                    request.workflowVersion(), request.incomingMessage().toMessage()));
+                    request.workflowVersion(), request.incomingMessage().toMessage(routing.forWorkflow(request.workflowName()))));
         } catch (InvalidWorkflowVersionException invalidVersion) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidVersion.getMessage());
         }
     }
 
-    @PostMapping(path = "/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/messages/approval", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public MessagePublishedResponse publish(@Valid @RequestBody CorrelationRequest request) {
-        return instanceService.publishMessage(command(request));
+    public MessagePublishedResponse publishApproval(@Valid @RequestBody CorrelationRequest request) {
+        return instanceService.publishMessage(command(request, routing.approval()));
+    }
+
+    @PostMapping(path = "/messages/settlement", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public MessagePublishedResponse publishSettlement(@Valid @RequestBody CorrelationRequest request) {
+        return instanceService.publishMessage(command(request, routing.settlement()));
     }
 
     @PostMapping(path = "/messages/start", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public MessagePublishedResponse publishStart(@Valid @RequestBody CorrelationRequest request) {
-        return instanceService.publishStartMessage(command(request));
+        return instanceService.publishStartMessage(command(request, routing.messageStart()));
     }
 
-    private static CorrelateMessageCommand command(CorrelationRequest request) {
+    private static CorrelateMessageCommand command(CorrelationRequest request, String messageName) {
         checkSize(request.incomingMessage());
         if (request.ttlSeconds() > Long.MAX_VALUE / 1000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "TTL too large");
         }
         return new CorrelateMessageCommand(request.correlationKey(),
-                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage());
+                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage(messageName));
     }
 
     private static void checkSize(MessageRequest message) {
