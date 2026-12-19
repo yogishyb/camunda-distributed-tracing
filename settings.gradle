@@ -1,7 +1,9 @@
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = 'camunda-distributed-tracing'
-
-
-
-
-include 'StarterService'
-include 'common'
+include 'common-library', 'StarterService', 'DataValidatorWorker', 'DataTransformerWorker', 'MailNotificationWorker'
