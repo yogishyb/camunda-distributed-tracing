@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" id="PaymentSchemaDefinitions" name="Payment Schema Registry" namespace="https://yogish.dev/camunda/payment" exporter="Camunda Modeler" exporterVersion="5.52.0">
+  <decision id="payment-schema-registry" name="Payment Schema Registry">
+    <decisionTable id="PaymentSchemaTable">
+      <input id="ClientCodeInput" label="Client code">
+        <inputExpression id="ClientCodeExpression" typeRef="string">
+          <text>clientCode</text>
+        </inputExpression>
+      </input>
+      <input id="SchemaIdInput" label="Schema ID">
+        <inputExpression id="SchemaIdExpression" typeRef="string">
+          <text>schemaId</text>
+        </inputExpression>
+      </input>
+      <output id="SchemaTypeOutput" label="Schema type" name="schemaType" typeRef="string" />
+      <output id="SchemaOutput" label="JSON schema" name="schema" typeRef="string" />
+      <rule id="ExamplePaymentRule">
+        <inputEntry id="ExampleClient">
+          <text>"CLIENT-A"</text>
+        </inputEntry>
+        <inputEntry id="ExampleSchema">
+          <text>"PAYMENT-V1"</text>
+        </inputEntry>
+        <outputEntry id="ExampleType">
+          <text>"JSON"</text>
+        </outputEntry>
+        <outputEntry id="ExampleDefinition">
+          <text>"{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"paymentId\",\"amount\",\"currency\",\"beneficiary\"],\"properties\":{\"paymentId\":{\"type\":\"string\",\"pattern\":\"^PAY-[0-9]{6}$\"},\"amount\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"maximum\":1000000,\"multipleOf\":0.01},\"currency\":{\"type\":\"string\",\"enum\":[\"USD\",\"EUR\",\"INR\"]},\"beneficiary\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"accountId\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":100},\"accountId\":{\"type\":\"string\",\"pattern\":\"^[A-Z0-9]{6,24}$\"}}}}}"</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_0nupnpe">
+        <inputEntry id="UnaryTests_1fpthoc">
+          <text>"yogish"</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1mgvf5t">
+          <text>"myschema"</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_1gaj903">
+          <text>"JSON"</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_18su48c">
+          <text>"{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\n    \"paymentId\",\n    \"amount\",\n    \"currency\",\n    \"beneficiary\"\n  ],\n  \"properties\": {\n    \"paymentId\": {\n      \"type\": \"string\",\n      \"pattern\": \"^PAY-[0-9]{6}$\"\n    },\n    \"amount\": {\n      \"type\": \"number\",\n      \"exclusiveMinimum\": 0,\n      \"maximum\": 1000000,\n      \"multipleOf\": 0.01\n    },\n    \"currency\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"USD\",\n        \"EUR\",\n        \"INR\"\n      ]\n    },\n    \"beneficiary\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"name\",\n        \"accountId\"\n      ],\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"minLength\": 1,\n          \"maxLength\": 100\n        },\n        \"accountId\": {\n          \"type\": \"string\",\n          \"pattern\": \"^[A-Z0-9]{6,24}$\"\n        }\n      }\n    }\n  }\n}"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="PaymentSchemaDiagram">
+      <dmndi:DMNShape id="PaymentSchemaShape" dmnElementRef="payment-schema-registry">
+        <dc:Bounds height="80" width="180" x="270" y="30" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

@@ -212,3 +212,7 @@ To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTra
 
 
    http://localhost:8080/start-service/swagger-ui/index.html
+
+
+docker compose -f Infrastructure/docker-compose.yml stop
+docker compose -f Infrastructure/docker-compose.yml start

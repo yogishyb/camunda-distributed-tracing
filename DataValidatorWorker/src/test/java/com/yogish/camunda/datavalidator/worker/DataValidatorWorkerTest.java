@@ -1,4 +1,4 @@
-package com.yogish.camunda.datavalidator;
+package com.yogish.camunda.datavalidator.worker;
 
 import com.yogish.camunda.common.NonRetryableJobException;
 import com.yogish.camunda.datavalidator.schema.*;
