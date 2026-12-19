@@ -1,4 +1,4 @@
-package com.yogish.camunda.datatransformer;
+package com.yogish.camunda.datatransformer.worker;
 
 import com.yogish.camunda.common.AbstractJobHandler;
 import io.camunda.client.CamundaClient;

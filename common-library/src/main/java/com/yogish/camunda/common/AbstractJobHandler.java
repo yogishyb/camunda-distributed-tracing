@@ -9,12 +9,14 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.Assert;
 
+
+
+@Slf4j
 public abstract class AbstractJobHandler implements JobHandler {
-    private final Logger log = LoggerFactory.getLogger(getClass());
     private final CamundaClient client;
     private final String jobType;
     private JobWorker worker;

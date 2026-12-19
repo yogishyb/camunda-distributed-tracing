@@ -69,6 +69,8 @@ subprojects {
     dependencies {
         implementation project(':common-library')
         implementation 'org.springframework.boot:spring-boot-starter'
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
     }
 
     jar { enabled = false }
@@ -90,8 +92,7 @@ project(':StarterService') {
         implementation 'org.springframework.boot:spring-boot-starter-web'
         implementation 'org.springframework.boot:spring-boot-starter-validation'
         implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
-        compileOnly 'org.projectlombok:lombok'
-        annotationProcessor 'org.projectlombok:lombok'
+
         implementation enforcedPlatform('io.opentelemetry:opentelemetry-bom:1.47.0')
         implementation 'io.opentelemetry:opentelemetry-api'
         implementation 'io.opentelemetry:opentelemetry-sdk'
