@@ -68,22 +68,54 @@ docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-o
 
 **Do not run `down -v` casually**: it deletes the project's `elasticsearch-data` and `camunda-data` volumes, including locally persisted traces/indices and workflow data. `docker system prune` affects resources beyond this project; prefer Compose-scoped cleanup. For more detail see [Infrastructure and operations](docs/infrastructure.md).
 
-### Local service URLs
+## Service URLs and endpoints
 
-These are URLs on the **macOS host**, assuming the ports in the committed Compose file are free. An HTTP response such as 401/403 may be an authentication/configuration issue, not a networking problem.
+### 1. Browser UI URLs (macOS host)
 
-| Service | URL / endpoint | Notes |
+| UI | URL | Purpose |
 | --- | --- | --- |
-| Camunda 8 UI | [http://127.0.0.1:8088](http://127.0.0.1:8088) | The REST/UI container port 8080 is published as host port 8088. Individual UI routes and login depend on Camunda configuration. |
-| Camunda REST | [http://127.0.0.1:8088/v2](http://127.0.0.1:8088/v2) | May require authentication. |
-| Zeebe gRPC | `127.0.0.1:26500` | For locally running Camunda clients. Not an HTTP browser URL. |
-| Camunda management | [http://127.0.0.1:9600/actuator/health](http://127.0.0.1:9600/actuator/health) | Availability depends on container management configuration. |
-| Jaeger UI | [http://localhost:16686](http://localhost:16686) | Search traces and inspect spans. |
-| Kibana | [http://localhost:5601](http://localhost:5601) | Browse Elasticsearch data. |
-| Elasticsearch | [http://localhost:9200](http://localhost:9200) | Unauthenticated **local-development** setup in current Compose. |
-| Elasticsearch indices | [http://localhost:9200/_cat/indices?v](http://localhost:9200/_cat/indices?v) | List indices. |
-| OTel Collector OTLP/gRPC | `localhost:4317` | Use an OTLP client (not a browser). |
-| OTel Collector OTLP/HTTP | `http://localhost:4318/v1/traces` | POST OTLP-compatible trace data. |
+| Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
+| Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
+| Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
+| Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
+
+Camunda UI routes and authentication depend on the running configuration; these URLs have not been runtime-tested.
+
+### 2. Application and API endpoints (macOS host)
+
+Use these when running Java applications or diagnostic commands directly on your Mac.
+
+| Service | Endpoint | Protocol / purpose |
+| --- | --- | --- |
+| Camunda REST | `http://127.0.0.1:8088/v2` | HTTP REST API |
+| Zeebe Gateway | `127.0.0.1:26500` | gRPC |
+| Camunda management | `http://127.0.0.1:9600/actuator/health` | HTTP health check, if enabled |
+| Elasticsearch | `http://localhost:9200` | HTTP REST API |
+| Elasticsearch indices | `http://localhost:9200/_cat/indices?v` | Index diagnostics |
+| OTel Collector | `localhost:4317` | OTLP/gRPC |
+| OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
+| OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+
+### 3. Service-to-service endpoints (internal Docker network)
+
+Use Compose service names and **container ports**, not host-published ports or localhost. These endpoints are for containers on the same Compose network.
+
+| Source service | Destination | Internal endpoint | Protocol |
+| --- | --- | --- | --- |
+| Camunda | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| OTel Collector | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
+| Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
+| Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
+| Future containerized applications | OTel Collector | `otel-collector:4317` | OTLP/gRPC |
+| Future containerized applications | OTel Collector | `http://otel-collector:4318/v1/traces` | OTLP/HTTP |
+
+The Java applications are not yet defined as Compose services. The future endpoints above describe how they would connect if containerized on the same network. Internal service communication does not require publishing ports to the host.
+
+**Example:** Camunda REST uses port `8088` from macOS, but port `8080` from another container.
 
 **Security:** Elasticsearch, Kibana, Jaeger and Collector ports are currently published without an explicit host IP (normally all host interfaces); this is suitable only for trusted local development. Camunda ports explicitly bind to `127.0.0.1`. See [Docker networking](docs/networking.md).
 
