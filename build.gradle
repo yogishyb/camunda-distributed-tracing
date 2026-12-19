@@ -1,5 +1,7 @@
 plugins {
     id 'org.springframework.boot' version '3.5.0' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+
 }
 
 allprojects {
@@ -13,6 +15,8 @@ allprojects {
 
 subprojects {
     apply plugin: 'java'
+    apply plugin: 'io.spring.dependency-management'
+
 
     java {
         toolchain {
@@ -20,10 +24,32 @@ subprojects {
         }
     }
 
+
+    dependencyManagement {
+        imports {
+            mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.0'
+        }
+    }
+
     dependencies {
         testImplementation platform('org.junit:junit-bom:6.0.0')
         testImplementation 'org.junit.jupiter:junit-jupiter'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+
+
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+
+        testCompileOnly 'org.projectlombok:lombok'
+        testAnnotationProcessor 'org.projectlombok:lombok'
+
+        implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
+
+
+
+        implementation 'io.camunda:camunda-spring-boot-starter:8.10.5'
+
     }
 
     tasks.withType(Test).configureEach {

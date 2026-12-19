@@ -1,57 +1,184 @@
-## Observability Stack
+# Camunda Distributed Tracing
 
-The observability stack uses OpenTelemetry, Jaeger, Elasticsearch
-and Kibana for distributed tracing and telemetry storage.
+A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
-### Service URLs
+> **Current state:** The repository contains one Spring Boot application (`StarterService`), a standalone manual-span demo (`WebhookTracingDemo`), and Docker Compose infrastructure. Five Camunda job workers, BPMN models, and end-to-end workflow trace propagation are **planned**, not implemented yet.
 
-| Service | URL | Purpose |
-|---|---|---|
-| Jaeger UI | [http://localhost:16686](http://localhost:16686) | Distributed tracing and span visualization |
-| Kibana | [http://localhost:5601](http://localhost:5601) | Elasticsearch data exploration |
-| Elasticsearch | [http://localhost:9200](http://localhost:9200) | Persistent telemetry storage |
-| Elasticsearch Indices | [http://localhost:9200/_cat/indices?v](http://localhost:9200/_cat/indices?v) | List available indices |
+## Quick start (macOS)
 
-### OpenTelemetry Endpoints
-
-| Protocol | Endpoint |
-|---|---|
-| OTLP gRPC | `http://localhost:4317` |
-| OTLP HTTP | `http://localhost:4318` |
-| OTLP HTTP Traces | `http://localhost:4318/v1/traces` |
-
-### Internal Docker Network Endpoints
-
-| Service | Endpoint |
-|---|---|
-| Elasticsearch | `http://elasticsearch:9200` |
-| Jaeger OTLP gRPC | `jaeger:4317` |
-| Jaeger OTLP HTTP | `http://jaeger:4318` |
-| OpenTelemetry Collector gRPC | `otel-collector:4317` |
-| OpenTelemetry Collector HTTP | `http://otel-collector:4318` |
-
-### Start the Observability Stack
+Requirements: Docker Desktop with Compose, JDK 21, and Git. **No global Gradle installation is needed**: use `./gradlew`.
 
 ```bash
-docker compose up -d
+git clone -b develop https://github.com/yogishyb/camunda-distributed-tracing.git
+cd camunda-distributed-tracing
+
+# Review the Compose configuration and startup dependencies
+docker compose -f Infrastructure/docker-compose.yml config
+
+# Start Elasticsearch, its initialization job, Kibana,
+# OpenTelemetry Collector, Jaeger, and Camunda 8
+docker compose -f Infrastructure/docker-compose.yml up -d
+
+# One-shot elasticsearch-init should exit successfully
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker compose -f Infrastructure/docker-compose.yml logs --tail=100 camunda
+
+# Build and start the Spring Boot module
+./gradlew :StarterService:bootRun
 ```
 
-### Stop the Observability Stack
+The existing Compose project is named `camunda-distributed-tracing`. Camunda and Elasticsearch can take time to initialize; `depends_on` alone does not mean Camunda is ready. On a new Docker Desktop installation, allow sufficient RAM for Elasticsearch, Camunda and Kibana. If any container exits, inspect its logs.
+
+### Infrastructure lifecycle
+
+All commands below run **from the repository root**.
 
 ```bash
-docker compose down
+# Validate configuration
+docker compose -f Infrastructure/docker-compose.yml config
+
+# Download images and start/reconcile everything
+docker compose -f Infrastructure/docker-compose.yml pull
+docker compose -f Infrastructure/docker-compose.yml up -d
+
+# Start just a subset (Compose may start dependencies too)
+docker compose -f Infrastructure/docker-compose.yml up -d elasticsearch jaeger otel-collector
+docker compose -f Infrastructure/docker-compose.yml up -d camunda
+
+# Inspect state and logs
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker compose -f Infrastructure/docker-compose.yml logs -f
+docker compose -f Infrastructure/docker-compose.yml logs -f camunda
+docker compose -f Infrastructure/docker-compose.yml logs -f otel-collector
+
+# Stop and restart while keeping data
+docker compose -f Infrastructure/docker-compose.yml stop
+docker compose -f Infrastructure/docker-compose.yml start
+docker compose -f Infrastructure/docker-compose.yml restart camunda
+
+# Remove Compose containers/networks, keep named volumes
+docker compose -f Infrastructure/docker-compose.yml down
+
+# DANGEROUS: delete project-managed persistent data too
+docker compose -f Infrastructure/docker-compose.yml down -v
+
+# DANGEROUS: additionally remove images used by services
+docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-orphans
 ```
 
-### View Service Logs
+**Do not run `down -v` casually**: it deletes the project's `elasticsearch-data` and `camunda-data` volumes, including locally persisted traces/indices and workflow data. `docker system prune` affects resources beyond this project; prefer Compose-scoped cleanup. For more detail see [Infrastructure and operations](docs/infrastructure.md).
+
+## Service URLs and endpoints
+
+### 1. Browser UI URLs (macOS host)
+
+| UI | URL | Purpose |
+| --- | --- | --- |
+| Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
+| Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
+| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage Users/Auth/Grous|
+| Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
+| Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
+
+
+Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
+
+### 2. Application and API endpoints (macOS host)
+
+Use these when running Java applications or diagnostic commands directly on your Mac.
+
+| Service | Endpoint | Protocol / purpose |
+| --- | --- | --- |
+| Camunda REST | `http://127.0.0.1:8088/v2` | HTTP REST API |
+| Zeebe Gateway | `127.0.0.1:26500` | gRPC |
+| Camunda management | `http://127.0.0.1:9600/actuator/health` | HTTP health check, if enabled |
+| Elasticsearch | `http://localhost:9200` | HTTP REST API |
+| Elasticsearch indices | `http://localhost:9200/_cat/indices?v` | Index diagnostics |
+| OTel Collector | `localhost:4317` | OTLP/gRPC |
+| OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
+| OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+
+### 3. Service-to-service endpoints (internal Docker network)
+
+Use Compose service names and **container ports**, not host-published ports or localhost. These endpoints are for containers on the same Compose network.
+
+| Source service | Destination | Internal endpoint | Protocol |
+| --- | --- | --- | --- |
+| Camunda | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| OTel Collector | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
+| Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
+| Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
+| Future containerized applications | OTel Collector | `otel-collector:4317` | OTLP/gRPC |
+| Future containerized applications | OTel Collector | `http://otel-collector:4318/v1/traces` | OTLP/HTTP |
+
+The Java applications are not yet defined as Compose services. The future endpoints above describe how they would connect if containerized on the same network. Internal service communication does not require publishing ports to the host.
+
+**Example:** Camunda REST uses port `8088` from macOS, but port `8080` from another container.
+
+**Security:** Elasticsearch, Kibana, Jaeger and Collector ports are currently published without an explicit host IP (normally all host interfaces); this is suitable only for trusted local development. Camunda ports explicitly bind to `127.0.0.1`. See [Docker networking](docs/networking.md).
+
+### Gradle multi-module build
+
+`settings.gradle` includes only `StarterService` today. The root build applies shared Java 21/toolchain, Maven Central, and JUnit configuration. The module applies the Spring Boot plugin and generates **executable Boot JARs**.
 
 ```bash
-docker compose logs -f
+./gradlew --version
+./gradlew projects
+./gradlew :StarterService:bootRun
+./gradlew :StarterService:bootJar
+
+# Custom packaging tasks registered for Boot application modules
+./gradlew :StarterService:clean :StarterService:buildSnapshot
+./gradlew :StarterService:clean :StarterService:buildRelease
+./gradlew :StarterService:clean :StarterService:buildSnapshot :StarterService:buildRelease
+
+# Confirm Boot JAR layout and launcher manifest
+jar tf StarterService/build/libs/StarterService-1.0.0.jar | grep 'BOOT-INF/'
+unzip -p StarterService/build/libs/StarterService-1.0.0.jar META-INF/MANIFEST.MF
 ```
 
+These custom `buildSnapshot` and `buildRelease` tasks **package** applications but do **not** run tests; use `./gradlew test` separately. `buildRelease` does not remove previously built snapshot JARs; use `clean` to distinguish fresh outputs. See [Gradle guide](docs/gradle.md).
+
+### Telemetry flow as currently configured
+
+```text
+StarterService (manual demo: WebhookTracingDemo)
+     | OTLP/HTTP: localhost:4318/v1/traces
+     v
+OpenTelemetry Collector
+     |-----> Elasticsearch (OTel-format traces, logs, metrics)
+     |-----> Jaeger OTLP ingestion
+                     |
+                     v
+                Elasticsearch (Jaeger storage format)
+                     ^
+                     |
+                 Jaeger Query UI
+```
+
+**Important:** The checked-in collector config currently exports traces to **both** Elasticsearch and Jaeger, so data is stored in two formats. Jaeger does **not** automatically read the Collector Elasticsearch export's indices; it uses its own storage schema. The standalone demo creates simulated webhook spans; it is not yet a multi-service Camunda process.
+
+To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTracingDemo` from your IDE with the infrastructure running. The source hard-codes `http://localhost:4318/v1/traces`, which is appropriate when Java runs directly on the Mac (but not unmodified inside a container). See [Observability](docs/observability.md).
+
+## Detailed documentation
+
+- [Infrastructure and operations](docs/infrastructure.md) — start order, health, persistence, logs, cleanup, troubleshooting.
+- [Networking and IP addressing](docs/networking.md) — `localhost`, `127.0.0.1`, `127.0.0.2`, `0.0.0.0`, Docker DNS, ports, troubleshooting.
+- [Observability and tracing](docs/observability.md) — actual collector pipelines, Jaeger, Elasticsearch, testing.
+- [Gradle multi-module project](docs/gradle.md) — wrapper, project layout, Boot JAR packaging, snapshot vs release.
+
+## Roadmap
+
+1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
+2. Model a real BPMN use case and deploy it through `StarterService`.
+3. Add five independently deployable Spring Boot job workers.
+4. Propagate trace context across workflow/process variables with clear trust boundaries.
+5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 
 
-
-verify whether jar is normal java plain jar or spring boot jar/fatjar
-
-jar tf StarterService/build/libs/StarterService-1.0.0.jar 
+   http://localhost:8080/start-service/swagger-ui/index.html

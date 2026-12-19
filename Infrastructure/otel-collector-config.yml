@@ -30,14 +30,14 @@ service:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [elasticsearch, debug,otlp/jaeger]
+      exporters: [debug,otlp/jaeger]
 
     logs:
       receivers: [otlp]
       processors: [batch]
-      exporters: [elasticsearch, debug]
+      exporters: [ debug]
 
     metrics:
       receivers: [otlp]
       processors: [batch]
-      exporters: [elasticsearch, debug]
+      exporters: [debug]
