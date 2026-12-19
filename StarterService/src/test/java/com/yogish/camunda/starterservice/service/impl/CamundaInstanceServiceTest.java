@@ -64,14 +64,13 @@ class CamundaInstanceServiceTest {
         ProcessInstanceEvent result = mock(ProcessInstanceEvent.class);
         when(result.getProcessInstanceKey()).thenReturn(123L);
         when(result.getVersion()).thenReturn(3);
-        when(selected.variables(any(WorkflowVariables.class)).send().join()).thenReturn(result);
+        when(selected.variables(any(MessageStartVariables.class)).send().join()).thenReturn(result);
         clearInvocations(selected);
         InstanceStartResponseDto response = service.startInstance(request(version));
-        ArgumentCaptor<WorkflowVariables> captured = ArgumentCaptor.captor();
+        ArgumentCaptor<MessageStartVariables> captured = ArgumentCaptor.captor();
         verify(selected).variables(captured.capture());
-        assertEquals(Map.of("approval", message), captured.getValue().messageData());
-        assertEquals(Map.of(), captured.getValue().workerOutputData());
-        assertEquals(Map.of(), captured.getValue().decisions());
+        assertEquals(message, captured.getValue().ingestionMessage());
+        assertNotNull(captured.getValue().workflowContext());
         assertEquals("123", response.instanceId());
         assertEquals(3, response.workflowVersion());
     }

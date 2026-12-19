@@ -15,7 +15,7 @@
     <startEvent id="Start" name="Receive payment">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=incomingMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=ingestionMessage" target="messageData.paymentReceived"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>
@@ -42,7 +42,7 @@
     <intermediateCatchEvent id="Catch1" name="paymentApproved">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=incomingMessage" target="messageData.paymentApproved"/>
+          <zeebe:output source="=ingestionMessage" target="messageData.paymentApproved"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -52,7 +52,7 @@
     <intermediateCatchEvent id="Catch2" name="paymentSettled">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=incomingMessage" target="messageData.paymentSettled"/>
+          <zeebe:output source="=ingestionMessage" target="messageData.paymentSettled"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>

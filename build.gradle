@@ -97,6 +97,7 @@ subprojects {
 }
 
 project(':StarterService') {
+    sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/FORMS')
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
     sourceSets.test.resources.srcDir rootProject.file('processes')
     springBoot { mainClass = 'com.yogish.camunda.starterservice.StarterServiceApplication' }

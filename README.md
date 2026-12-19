@@ -13,7 +13,9 @@ See the [four-root variable contract](design-discussion/contract.md) and [reques
 
 ## Server-side message routing
 
-Omit `messageName` from JSON and file uploads. Configure the internal names under `ingestion` in [application-local.yml](StarterService/src/main/resources/application-local.yml). Direct starts use the workflow ID with a default slot of `startMessage`. The message start uses `POST /start-service/messages/start`. Replace the old generic callback URL with `POST /start-service/messages/approval` or `POST /start-service/messages/settlement`. Send the correlation key and incoming message as shown in the [request examples](examples/payment-processor/requests/README.md).
+All starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `messageData.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
+
+Omit `messageName` from JSON and file uploads. Configure the internal names under `ingestion` in [application-local.yml](StarterService/src/main/resources/application-local.yml). Direct starts use the workflow ID to assign message metadata. The BPMN start event chooses the storage key independently. The message start uses `POST /start-service/messages/start`. Replace the old generic callback URL with `POST /start-service/messages/approval` or `POST /start-service/messages/settlement`. Send the correlation key and incoming message as shown in the [request examples](examples/payment-processor/requests/README.md).
 
 ## Run the three-worker example
 

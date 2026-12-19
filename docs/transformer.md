@@ -53,8 +53,8 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 
 | Location | FEEL source | Target |
 |---|---|---|
-| Approval catch output | `=incomingMessage` | messageData.paymentApproved |
-| Settlement catch output | `=incomingMessage` | messageData.paymentSettled |
+| Approval catch output | `=ingestionMessage` | messageData.paymentApproved |
+| Settlement catch output | `=ingestionMessage` | messageData.paymentSettled |
 | Transform output | `=result.transformation` | workerOutputData.transformation |
 | Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 

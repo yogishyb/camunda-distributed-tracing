@@ -1,6 +1,6 @@
 package com.yogish.camunda.starterservice.tracing;
 
-import com.yogish.camunda.common.model.WorkflowVariables;
+import com.yogish.camunda.common.model.MessageStartVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.starterservice.controller.InstanceController;
 import com.yogish.camunda.starterservice.controller.TestRouting;
@@ -43,7 +43,7 @@ class StarterTracingTest {
             when(instance.getProcessInstanceKey()).thenReturn(123L);
             when(instance.getBpmnProcessId()).thenReturn("data-processing");
             when(instance.getVersion()).thenReturn(1);
-            when(selected.variables(any(WorkflowVariables.class)).send().join()).thenReturn(instance);
+            when(selected.variables(any(MessageStartVariables.class)).send().join()).thenReturn(instance);
             clearInvocations(selected);
 
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
@@ -59,9 +59,9 @@ class StarterTracingTest {
                     .andExpect(header().string("X-Trace-Id", "0123456789abcdef0123456789abcdef"))
                     .andReturn();
 
-            ArgumentCaptor<WorkflowVariables> captor = ArgumentCaptor.captor();
+            ArgumentCaptor<MessageStartVariables> captor = ArgumentCaptor.captor();
             verify(selected).variables(captor.capture());
-            WorkflowVariables variables = captor.getValue();
+            MessageStartVariables variables = captor.getValue();
             Context remote = tracing.extractWorkflowContext(variables.workflowContext());
             SpanData workflow = exporter.getFinishedSpanItems().stream()
                     .filter(span -> span.getName().equals("camunda.workflow.start")).findFirst().orElseThrow();
@@ -70,7 +70,7 @@ class StarterTracingTest {
             assertEquals(result.getResponse().getHeader("X-Trace-Id"), workflow.getTraceId());
             assertEquals(http.getSpanId(), workflow.getParentSpanId());
             assertEquals(workflow.getSpanId(), Span.fromContext(remote).getSpanContext().getSpanId());
-            assertEquals("{}", variables.messageData().get("paymentReceived").payload());
+            assertEquals("{}", variables.ingestionMessage().payload());
         }
     }
 }

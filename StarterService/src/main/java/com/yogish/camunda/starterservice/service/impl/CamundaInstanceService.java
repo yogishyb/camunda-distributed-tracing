@@ -3,7 +3,6 @@ package com.yogish.camunda.starterservice.service.impl;
 import com.yogish.camunda.common.model.InboundMessage;
 import com.yogish.camunda.common.model.MessageStartVariables;
 import com.yogish.camunda.common.model.MessageVariables;
-import com.yogish.camunda.common.model.WorkflowVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.starterservice.dto.response.InstanceStartResponseDto;
 import com.yogish.camunda.starterservice.dto.response.MessagePublishedResponse;
@@ -42,7 +41,7 @@ public class CamundaInstanceService implements InstanceService {
         CreateProcessInstanceCommandStep2 command = client.newCreateInstanceCommand().bpmnProcessId(request.workflowName().strip());
         CreateProcessInstanceCommandStep3 selected = version == null || version.isBlank() || "LATEST".equalsIgnoreCase(version.strip())
                 ? command.latestVersion() : command.version(parseVersion(version));
-        WorkflowVariables variables = WorkflowVariables.start(tracing.createWorkflowContext(), request.incomingMessage());
+        MessageStartVariables variables = new MessageStartVariables(request.incomingMessage(), tracing.createWorkflowContext());
         ProcessInstanceEvent instance = selected.variables(variables).send().join();
         span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));
         span.setAttribute("camunda.process.version", instance.getVersion());

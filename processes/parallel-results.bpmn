@@ -2,6 +2,14 @@
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda">
   <process id="parallel-results" isExecutable="true">
     <startEvent id="Start" name="">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=ingestionMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=workflowContext" target="workflowContext"/>
+          <zeebe:output source="={}" target="workerOutputData"/>
+          <zeebe:output source="={}" target="decisions"/>
+        </zeebe:ioMapping>
+      </extensionElements>
       <outgoing>F0</outgoing>
     </startEvent>
     <serviceTask id="Validate" name="data-validator">

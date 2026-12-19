@@ -34,18 +34,16 @@ class WorkflowContractTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
-    void directStartsRoundTripWithFourRoots(String fixture) throws Exception {
+    void directStartsSendOnlyIngestionAndContext(String fixture) throws Exception {
         StartRequest request = fixture(fixture, StartRequest.class);
         InboundMessage message = request.incomingMessage().toMessage(TestRouting.ROUTES.forWorkflow(request.workflowName()));
-        WorkflowVariables variables = WorkflowVariables.start(new WorkflowContext(
-                new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)), message);
+        var variables = new MessageStartVariables(message, new WorkflowContext(
+                new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)));
         String encoded = zeebe.toJson(variables);
-        assertEquals(variables, zeebe.fromJson(encoded, WorkflowVariables.class));
+        assertEquals(variables, zeebe.fromJson(encoded, MessageStartVariables.class));
         JsonNode root = mapper.readTree(encoded);
-        assertEquals(4, root.size());
-        assertTrue(root.required("decisions").isObject());
-        assertTrue(root.required("workerOutputData").isEmpty());
-        assertTrue(root.required("messageData").required(message.messageName()).required("payload").isTextual());
+        assertEquals(2, root.size());
+        assertEquals(message.payload(), root.required("ingestionMessage").required("payload").textValue());
         assertTrue(root.required("workflowContext").has("traceContext"));
     }
 
@@ -65,7 +63,32 @@ class WorkflowContractTest {
         JsonNode root = mapper.readTree(zeebe.toJson(envelope));
         assertEquals(start, root.has("workflowContext"));
         assertEquals(start ? 2 : 1, root.size());
-        assertEquals(message.messageId(), root.required("incomingMessage").required("messageId").textValue());
+        assertEquals(message.messageId(), root.required("ingestionMessage").required("messageId").textValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"data-processing", "parallel-results", "claim-validation", "payment-events", "PAYMENT_PROCESSOR"})
+    void startEventOwnsWorkflowInitialization(String model) throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (var stream = getClass().getResourceAsStream("/" + model + ".bpmn")) {
+            assertNotNull(stream);
+            var starts = factory.newDocumentBuilder().parse(stream)
+                    .getElementsByTagNameNS("http://www.omg.org/spec/BPMN/20100524/MODEL", "startEvent");
+            assertEquals(1, starts.getLength());
+            var outputs = ((Element) starts.item(0)).getElementsByTagNameNS(
+                    "http://camunda.org/schema/zeebe/1.0", "output");
+            String slot = model.equals("claim-validation") ? "claimReceived" : "paymentReceived";
+            var expected = java.util.Map.of("messageData." + slot, "=ingestionMessage",
+                    "workflowContext", "=workflowContext", "decisions", "={}", "workerOutputData", "={}");
+            var actual = new java.util.HashMap<String, String>();
+            for (int i = 0; i < outputs.getLength(); i++) {
+                var output = (Element) outputs.item(i);
+                assertNull(actual.put(output.getAttribute("target"), output.getAttribute("source")));
+            }
+            assertEquals(expected, actual);
+        }
     }
 
     @ParameterizedTest
@@ -117,7 +140,7 @@ class WorkflowContractTest {
                     NodeList outputs = event.getElementsByTagName("zeebe:output");
                     assertEquals(1, outputs.getLength());
                     Element mapping = (Element) outputs.item(0);
-                    assertEquals("=incomingMessage", mapping.getAttribute("source"));
+                    assertEquals("=ingestionMessage", mapping.getAttribute("source"));
                     assertEquals("messageData." + event.getAttribute("name"), mapping.getAttribute("target"));
                     assertTrue(targets.add(mapping.getAttribute("target")));
                 }

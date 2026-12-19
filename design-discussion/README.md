@@ -216,7 +216,7 @@ flowchart TD
 
 ### Payment message lifecycle
 
-Only the message start supplies trace context. Each catch event maps its incomingMessage independently.
+Both start routes supply trace context. Each catch event maps its ingestionMessage independently.
 
 ```mermaid
 flowchart TD
