@@ -24,6 +24,9 @@
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputName" value="transformation"/>
+          <zeebe:header key="mappingName" value="payment-to-notification"/>
+          <zeebe:header key="mappingVersion" value="1"/>
+          <zeebe:header key="mappingExpression" value="{&quot;id&quot;: .paymentId, &quot;recipient&quot;: .beneficiary.name, &quot;amount&quot;: .amount, &quot;currency&quot;: uppercase(.currency), &quot;notification&quot;: &quot;Payment &quot; + .paymentId + &quot; for &quot; + .beneficiary.name}"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
@@ -40,7 +43,7 @@
           <zeebe:header key="workerOutputName" value="notification"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload }" target="workerInput"/>
+          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerInput"/>
           <zeebe:output source="=result.notification" target="workerOutputData.notification"/>
         </zeebe:ioMapping>
       </extensionElements>

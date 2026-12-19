@@ -1,3 +1,5 @@
 package com.yogish.camunda.datatransformer.worker;
 
-public record TransformationOutput(String transformedPayload) {}
+import com.fasterxml.jackson.databind.JsonNode;
+
+public record TransformationOutput(JsonNode transformedPayload) {}

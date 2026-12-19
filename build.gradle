@@ -116,3 +116,12 @@ project(':DataValidatorWorker') {
         implementation 'com.fasterxml.jackson.core:jackson-databind'
     }
 }
+
+project(':DataTransformerWorker') {
+    dependencies {
+        implementation 'com.schibsted.spt.data:jslt:0.1.14'
+    }
+
+    sourceSets.test.resources.srcDir rootProject.file('processes')
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
+}

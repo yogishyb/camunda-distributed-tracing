@@ -38,7 +38,7 @@ StarterService separates multipart HTTP handling (`InstanceController`), the app
 | Module | Default worker.job-type | Behavior |
 |---|---|---|
 | DataValidatorWorker | data-validator | Evaluates the DMN registry and validates JSON against the registered schema |
-| DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
+| DataTransformerWorker | data-transformer | Applies inline JSLT to payload and returns transformedPayload |
 | MailNotificationWorker | mail-notification | Logs the instance key and returns status SIMULATED. No email is sent. |
 
 All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Transient worker exceptions consume one retry with a five-second backoff. Permanent validation failures create an incident immediately with zero retries.
@@ -223,3 +223,31 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 
 
    http://localhost:8080/start-service/swagger-ui/index.html
+
+## Inline payment mapping
+
+In processes/data-processing.bpmn select Transform. The FEEL input mapping selects
+`messageData.paymentReceived.payload` as `workerInput.payload`. Change that source
+to reuse the expression with another message of the same shape. Text payloads must
+contain one JSON value. Nested strings stay unchanged unless JSLT calls from-json().
+
+Set all three static task headers together. For example:
+
+- `mappingName` = `payment-to-notification`
+- `mappingVersion` = `1`
+- `mappingExpression` = the inline JSLT in the BPMN (enter raw JSLT in Modeler)
+
+The deployed expression determines behavior. Increment the version when changing it.
+Name and version identify the mapping for diagnostics. There is no registry or
+uniqueness enforcement yet. Only deploy trusted expressions. Imports are disabled.
+Omitting all three headers preserves legacy text uppercasing.
+
+The output mapping saves the result under `workerOutputData.transformation.transformedPayload`.
+Notify reads its notification field. Compare examples/payment-processor/requests/start.json
+with DataTransformerWorker/src/test/resources/notification-target.json using
+`./gradlew :DataTransformerWorker:test`.
+
+For a future designer, store versioned source and target message definitions with
+schemas and sample values. Pin both revisions in each mapping record. Resolve
+the exact mapping by tenant, name and version when the inline expression is absent.
+Keep inline expressions for existing deployments and use the same evaluator for preview.

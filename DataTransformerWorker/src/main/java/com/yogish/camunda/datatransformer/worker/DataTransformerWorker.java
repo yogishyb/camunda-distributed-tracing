@@ -1,5 +1,7 @@
 package com.yogish.camunda.datatransformer.worker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.common.worker.AbstractJobHandler;
@@ -16,9 +18,19 @@ public class DataTransformerWorker extends AbstractJobHandler<TransformationInpu
 
     @Override
     protected TransformationOutput doWork(TransformationInput input, WorkerContext context) {
-        if (input.payload() == null) {
+        JsonNode payload = input.payload();
+        if (payload == null || payload.isNull()) {
             throw new NonRetryableJobException("Missing payload");
         }
-        return new TransformationOutput(input.payload().strip().toUpperCase(java.util.Locale.ROOT));
+        var headers = context.headers();
+        if (!headers.containsKey("mappingName") && !headers.containsKey("mappingVersion")
+                && !headers.containsKey("mappingExpression")) {
+            if (!payload.isTextual()) {
+                throw new NonRetryableJobException("Legacy transformation requires text");
+            }
+            return new TransformationOutput(TextNode.valueOf(payload.textValue().strip()
+                    .toUpperCase(java.util.Locale.ROOT)));
+        }
+        return new TransformationOutput(WorkflowMapping.resolve(headers).apply(payload));
     }
 }
