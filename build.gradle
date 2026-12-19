@@ -25,75 +25,75 @@ subprojects {
     }
 
 
+    // Match the HTTP transport required by camunda-client-java 8.10.5.
+    ext['httpclient5.version'] = '5.6.5'
+    ext['httpcore5.version'] = '5.4.4'
+
     dependencyManagement {
         imports {
             mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.0'
         }
     }
 
+    configurations {
+        mockitoAgent {
+            canBeConsumed = false
+            transitive = false
+        }
+    }
+
     dependencies {
-        testImplementation platform('org.junit:junit-bom:6.0.0')
-        testImplementation 'org.junit.jupiter:junit-jupiter'
+        mockitoAgent 'org.mockito:mockito-core'
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-
-
-
-        compileOnly 'org.projectlombok:lombok'
-        annotationProcessor 'org.projectlombok:lombok'
-
-        testCompileOnly 'org.projectlombok:lombok'
-        testAnnotationProcessor 'org.projectlombok:lombok'
-
-        implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
-
-
-
-        implementation 'io.camunda:camunda-spring-boot-starter:8.10.5'
-
     }
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        def agent = configurations.mockitoAgent
+        jvmArgumentProviders.add({ ["-javaagent:${agent.singleFile}"] } as CommandLineArgumentProvider)
     }
 
-
-    plugins.withId('org.springframework.boot') {
-
-        tasks.withType(
-                org.springframework.boot.gradle.tasks.bundling.BootJar
-        ).configureEach {
-
-            targetJavaVersion.set(java.targetCompatibility)
+    if (name == 'common-library') {
+        apply plugin: 'java-library'
+        dependencies {
+            api 'io.camunda:camunda-client-java:8.10.5'
+            api 'org.springframework:spring-context'
+            implementation 'jakarta.annotation:jakarta.annotation-api'
         }
+        return
+    }
 
-        tasks.register('buildSnapshot',
-                org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    apply plugin: 'org.springframework.boot'
+    dependencies {
+        implementation project(':common-library')
+        implementation 'org.springframework.boot:spring-boot-starter'
+    }
 
-            group = 'build'
-            description = 'Build executable snapshot JAR'
+    jar { enabled = false }
+    tasks.register('buildRelease') {
+        group = 'build'
+        dependsOn tasks.named('bootJar')
+    }
+    tasks.register('buildSnapshot', Copy) {
+        group = 'build'
+        from tasks.named('bootJar')
+        into layout.buildDirectory.dir('libs/snapshots')
+        rename { "${project.name}-${project.version}-SNAPSHOT.jar" }
+    }
+}
 
-            archiveVersion.set("${project.version}-SNAPSHOT")
-            mainClass.set(tasks.named('bootJar').flatMap { it.mainClass })
-
-            classpath = sourceSets.main.runtimeClasspath
-            destinationDirectory.set(layout.buildDirectory.dir('libs'))
-
-            dependsOn tasks.named('classes')
-        }
-
-        tasks.register('buildRelease',
-                org.springframework.boot.gradle.tasks.bundling.BootJar) {
-
-            group = 'build'
-            description = 'Build executable release JAR'
-
-            archiveVersion.set(project.version.toString())
-            mainClass.set(tasks.named('bootJar').flatMap { it.mainClass })
-
-            classpath = sourceSets.main.runtimeClasspath
-            destinationDirectory.set(layout.buildDirectory.dir('libs'))
-
-            dependsOn tasks.named('classes')
-        }
+project(':StarterService') {
+    springBoot { mainClass = 'com.yogish.camunda.starterservice.StarterServiceApplication' }
+    dependencies {
+        implementation 'org.springframework.boot:spring-boot-starter-web'
+        implementation 'org.springframework.boot:spring-boot-starter-validation'
+        implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+        implementation enforcedPlatform('io.opentelemetry:opentelemetry-bom:1.47.0')
+        implementation 'io.opentelemetry:opentelemetry-api'
+        implementation 'io.opentelemetry:opentelemetry-sdk'
+        implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
     }
 }

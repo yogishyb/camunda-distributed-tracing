@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="https://yogish.dev/camunda">
+  <process id="data-processing" isExecutable="true">
+    <startEvent id="start"><outgoing>flow0</outgoing></startEvent>
+    <serviceTask id="data-validator" name="data validator">
+      <extensionElements><zeebe:taskDefinition type="data-validator" retries="3"/></extensionElements>
+      <incoming>flow0</incoming>
+      <outgoing>flow1</outgoing>
+    </serviceTask>
+    <serviceTask id="data-transformer" name="data transformer">
+      <extensionElements><zeebe:taskDefinition type="data-transformer" retries="3"/></extensionElements>
+      <incoming>flow1</incoming>
+      <outgoing>flow2</outgoing>
+    </serviceTask>
+    <serviceTask id="mail-notification" name="mail notification">
+      <extensionElements><zeebe:taskDefinition type="mail-notification" retries="3"/></extensionElements>
+      <incoming>flow2</incoming>
+      <outgoing>flow3</outgoing>
+    </serviceTask>
+    <endEvent id="end"><incoming>flow3</incoming></endEvent>
+    <sequenceFlow id="flow0" sourceRef="start" targetRef="data-validator"/>
+    <sequenceFlow id="flow1" sourceRef="data-validator" targetRef="data-transformer"/>
+    <sequenceFlow id="flow2" sourceRef="data-transformer" targetRef="mail-notification"/>
+    <sequenceFlow id="flow3" sourceRef="mail-notification" targetRef="end"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="data-processing">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="82" y="82" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="data-validator_di" bpmnElement="data-validator">
+        <dc:Bounds x="210" y="60" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="data-transformer_di" bpmnElement="data-transformer">
+        <dc:Bounds x="370" y="60" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="mail-notification_di" bpmnElement="mail-notification">
+        <dc:Bounds x="530" y="60" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="722" y="82" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="edge0" bpmnElement="flow0">
+        <di:waypoint x="118" y="100"/>
+        <di:waypoint x="210" y="100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge1" bpmnElement="flow1">
+        <di:waypoint x="310" y="100"/>
+        <di:waypoint x="370" y="100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge2" bpmnElement="flow2">
+        <di:waypoint x="470" y="100"/>
+        <di:waypoint x="530" y="100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge3" bpmnElement="flow3">
+        <di:waypoint x="630" y="100"/>
+        <di:waypoint x="722" y="100"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

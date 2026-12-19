@@ -2,7 +2,33 @@
 
 A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
-> **Current state:** The repository contains one Spring Boot application (`StarterService`), a standalone manual-span demo (`WebhookTracingDemo`), and Docker Compose infrastructure. Five Camunda job workers, BPMN models, and end-to-end workflow trace propagation are **planned**, not implemented yet.
+## Run the three-worker example
+
+Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
+
+```bash
+./gradlew :DataValidatorWorker:bootRun
+./gradlew :DataTransformerWorker:bootRun
+./gradlew :MailNotificationWorker:bootRun
+./gradlew :StarterService:bootRun
+```
+
+Start an instance with a small UTF-8 text file.
+
+```bash
+printf 'Hello Camunda' | curl -fS http://localhost:8080/start-service/start \
+  -F workflowName=data-processing -F workflowVersion=LATEST -F 'payloadFile=@-;filename=payload.txt'
+```
+
+Use the BPMN process ID for `workflowName`. Omit the version for latest or supply a positive integer. The response includes the instance key as `instanceId` and the resolved version. Check progress in Operate.
+
+| Module | Default worker.job-type | Behavior |
+|---|---|---|
+| DataValidatorWorker | data-validator | Rejects blank payloads and sets validated |
+| DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
+| MailNotificationWorker | mail-notification | Logs the instance key and sets mailStatus to SIMULATED. No email is sent. |
+
+Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Worker exceptions consume one retry with a five-second backoff.
 
 ## Quick start (macOS)
 
@@ -123,7 +149,7 @@ The Java applications are not yet defined as Compose services. The future endpoi
 
 ### Gradle multi-module build
 
-`settings.gradle` includes only `StarterService` today. The root build applies shared Java 21/toolchain, Maven Central, and JUnit configuration. The module applies the Spring Boot plugin and generates **executable Boot JARs**.
+The root build.gradle configures Java 21, dependencies, tests and packaging. The four applications use executable Boot JARs and depend on the plain Java JAR from `:common-library`. Snapshot copies go to `build/libs/snapshots/` within each application.
 
 ```bash
 ./gradlew --version
@@ -175,7 +201,7 @@ To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTra
 
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
-3. Add five independently deployable Spring Boot job workers.
+3. Extend the three-worker example to five workers.
 4. Propagate trace context across workflow/process variables with clear trust boundaries.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 

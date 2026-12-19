@@ -1,12 +1,3 @@
 package com.yogish.camunda.starterservice.dto.response;
 
-
-import lombok.Builder;
-
-@Builder
-public class InstanceStartResponseDto {
-
-
-
-
-}
+public record InstanceStartResponseDto(String instanceId, String workflowName, int workflowVersion) {}
