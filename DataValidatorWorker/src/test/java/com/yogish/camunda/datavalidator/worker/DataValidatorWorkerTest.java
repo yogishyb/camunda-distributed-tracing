@@ -1,7 +1,7 @@
 package com.yogish.camunda.datavalidator.worker;
 
-import com.yogish.camunda.datavalidator.ValidationInput;
-import com.yogish.camunda.datavalidator.ValidationOutput;
+import com.yogish.camunda.datavalidator.model.ValidationInput;
+import com.yogish.camunda.datavalidator.model.ValidationOutput;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.TextNode;

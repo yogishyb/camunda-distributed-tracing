@@ -1,7 +1,7 @@
 package com.yogish.camunda.datavalidator.worker;
 
-import com.yogish.camunda.datavalidator.ValidationInput;
-import com.yogish.camunda.datavalidator.ValidationOutput;
+import com.yogish.camunda.datavalidator.model.ValidationInput;
+import com.yogish.camunda.datavalidator.model.ValidationOutput;
 
 import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.common.tracing.WorkflowTracing;

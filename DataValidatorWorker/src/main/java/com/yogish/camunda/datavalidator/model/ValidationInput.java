@@ -1,4 +1,4 @@
-package com.yogish.camunda.datavalidator;
+package com.yogish.camunda.datavalidator.model;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
