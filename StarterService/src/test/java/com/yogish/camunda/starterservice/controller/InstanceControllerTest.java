@@ -32,7 +32,7 @@ class InstanceControllerTest {
     void forwardsMultipartRequestAsServiceCommand() throws Exception {
         String payload = "{\"name\":\"café\"}";
         when(service.startInstance(any())).thenReturn(new InstanceStartResponseDto("123", "PAYMENT_PROCESSOR", 1));
-        mvc.perform(multipart("/start")
+        mvc.perform(multipart("/start/file")
                 .file(new MockMultipartFile("payloadFile", "payment.json", "application/json",
                         payload.getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("workflowVersion", "LATEST")
@@ -74,8 +74,17 @@ class InstanceControllerTest {
     }
 
     @Test
+    void rejectsRequestsSentToTheWrongStartRoute() throws Exception {
+        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[]{1})))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(post("/start/file").contentType("application/json").content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void rejectsMissingSchemaId() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
@@ -84,7 +93,7 @@ class InstanceControllerTest {
     @Test
     void mapsInvalidVersionToBadRequest() throws Exception {
         when(service.startInstance(any())).thenThrow(new InvalidWorkflowVersionException());
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1").param("workflowVersion", "0"))
                 .andExpect(status().isBadRequest());
@@ -92,7 +101,7 @@ class InstanceControllerTest {
 
     @Test
     void rejectsInvalidUtf8() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[]{(byte) 0xff}))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[]{(byte) 0xff}))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1"))
                 .andExpect(status().isBadRequest());
@@ -101,7 +110,7 @@ class InstanceControllerTest {
 
     @Test
     void rejectsOversizedFile() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[262_145]))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[262_145]))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1"))
                 .andExpect(status().isPayloadTooLarge());

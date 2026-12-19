@@ -48,7 +48,7 @@ flowchart TD
   style jaeger fill:#E5EEF9,stroke:#34629A,color:#17253A
   es["Elasticsearch"]
   style es fill:#E5EEF9,stroke:#34629A,color:#17253A
-  client -->|"multipart POST"| starter
+  client -->|"HTTP POST"| starter
   starter -->|"start + context"| zeebe
   zeebe -->|"activate"| validator
   validator -->|"complete / fail"| zeebe

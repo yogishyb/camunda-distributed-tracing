@@ -42,7 +42,7 @@ For another run, choose fresh message IDs and a fresh payment identifier. Update
 
 ```bash
 for file in malformed-payment invalid-payment; do
-  curl -i -sS "$base/start" -F workflowName=data-processing \
+  curl -i -sS "$base/start/file" -F workflowName=data-processing \
     -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
     -F "payloadFile=@examples/payment-processor/$file.json;type=application/json"
 done

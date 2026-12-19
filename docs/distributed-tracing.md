@@ -74,7 +74,7 @@ The SDK sends OTLP/HTTP, not OTLP/gRPC. Override OBSERVABILITY_TRACING_OTLP_ENDP
 1. Run `./gradlew clean build` using JDK 21.
 2. Start the infrastructure and all four applications per the repository README.
 3. Deploy the example BPMN and payment schema registry DMN from Modeler.
-4. Submit a valid payment with `curl -i` using the README's multipart request. Copy X-Trace-Id and instanceId.
+4. Submit a valid payment with `curl -i` using the README's multipart request at `POST /start-service/start/file` (server span `POST /start/file`). Copy X-Trace-Id and instanceId.
 5. Open Jaeger at http://localhost:16686 and look up the trace ID. Check the four application service names, worker spans, DMN and schema spans, and instance key.
 6. Submit an invalid payment and verify the validator span is an error, no later worker executes, and Operate shows an incident with no retries remaining.
 7. For transient failures, verify repeated execution produces separate spans in the same trace with decreasing retry budgets.

@@ -36,9 +36,9 @@ public class InstanceController {
         this.instanceService = instanceService;
     }
 
-    @PostMapping(path = "/start", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
+    @PostMapping(path = "/start/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public InstanceStartResponseDto startInstance(@Valid @ModelAttribute StartInstanceDto request)
+    public InstanceStartResponseDto startFromFile(@Valid @ModelAttribute StartInstanceDto request)
             throws IOException {
         MultipartFile file = request.getPayloadFile();
         if (file == null || file.isEmpty()) {
@@ -57,11 +57,15 @@ public class InstanceController {
         MessageRequest message = new MessageRequest(null, request.getMessageName(), payload, Map.of(
                 "clientCode", TextNode.valueOf(request.getClientCode().strip()),
                 "schemaId", TextNode.valueOf(request.getSchemaId().strip())));
-        return start(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
+        return createInstance(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
     }
 
     @PostMapping(path = "/start", consumes = MediaType.APPLICATION_JSON_VALUE)
     public InstanceStartResponseDto start(@Valid @RequestBody StartRequest request) {
+        return createInstance(request);
+    }
+
+    private InstanceStartResponseDto createInstance(StartRequest request) {
         checkSize(request.incomingMessage());
         try {
             return instanceService.startInstance(new StartInstanceCommand(request.workflowName(),

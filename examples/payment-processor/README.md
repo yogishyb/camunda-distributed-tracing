@@ -39,7 +39,7 @@ The existing [data-processing example](../../processes/data-processing.bpmn) als
 Deploy a BPMN process of your choice with the validation task, then call the starter:
 
 ```bash
-curl -fS http://localhost:8080/start-service/start \
+curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=data-processing \
   -F workflowVersion=LATEST \
   -F clientCode=CLIENT-A \

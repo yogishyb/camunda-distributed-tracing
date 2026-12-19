@@ -24,10 +24,10 @@ Start the infrastructure below and deploy [data-processing.bpmn](processes/data-
 
 Deploy the example [payment schema registry DMN](examples/payment-processor/payment-schema-registry.dmn) from Camunda Modeler. See the [payment processor guide](examples/payment-processor/README.md) for configuring your own DMN table and test payloads.
 
-Start an instance with a UTF-8 JSON file, client code and schema ID.
+Use `POST /start-service/start` for JSON requests. Multipart callers now use `POST /start-service/start/file` with a UTF-8 JSON file, client code and schema ID.
 
 ```bash
-curl -fS http://localhost:8080/start-service/start \
+curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=data-processing -F workflowVersion=LATEST \
   -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
   -F 'payloadFile=@examples/payment-processor/valid-payment.json;type=application/json'

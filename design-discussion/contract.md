@@ -50,7 +50,8 @@ InboundMessage has String messageId, messageName, contentType and payload, a Map
 
 | POST under /start-service | Request | Zeebe operation | Response |
 |---|---|---|---|
-| /start | Multipart payment DTO or JSON StartRequest | Create an instance directly with WorkflowVariables and the requested version or latest | 200 with instanceId and resolved version |
+| /start/file | Multipart payment DTO | Create an instance directly with the uploaded payment | 200 with instanceId and resolved version |
+| /start | JSON StartRequest | Create an instance directly with WorkflowVariables and the requested version or latest | 200 with instanceId and resolved version |
 | /messages/start | JSON CorrelationRequest | Publish MessageStartVariables with incomingMessage and workflowContext | 202 with messageId and messageKey |
 | /messages | JSON CorrelationRequest | Publish MessageVariables with incomingMessage alone | 202 with messageId and messageKey |
 
@@ -92,6 +93,6 @@ The examples use one small output per job to avoid stale full-map writes. Native
 
 ## Deployment considerations
 
-The multipart API remains available. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.
+Multipart uploads moved to `/start/file`. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.
 
 [Run the scenarios](../examples/payment-processor/requests/README.md) · [Tracing details](../docs/distributed-tracing.md) · [Camunda variable mappings](https://docs.camunda.io/docs/components/concepts/variables/)

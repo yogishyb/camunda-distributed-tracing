@@ -48,7 +48,7 @@ class StarterTracingTest {
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
                     new InstanceController(new CamundaInstanceService(client, tracing)))
                     .addFilters(new WorkflowTraceFilter(tracing)).build();
-            MvcResult result = mvc.perform(multipart("/start")
+            MvcResult result = mvc.perform(multipart("/start/file")
                     .file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                     .param("workflowName", "payment")
                     .param("clientCode", "CLIENT-A")
@@ -65,7 +65,7 @@ class StarterTracingTest {
             SpanData workflow = exporter.getFinishedSpanItems().stream()
                     .filter(span -> span.getName().equals("camunda.workflow.start")).findFirst().orElseThrow();
             SpanData http = exporter.getFinishedSpanItems().stream()
-                    .filter(span -> span.getName().equals("POST /start")).findFirst().orElseThrow();
+                    .filter(span -> span.getName().equals("POST /start/file")).findFirst().orElseThrow();
             assertEquals(result.getResponse().getHeader("X-Trace-Id"), workflow.getTraceId());
             assertEquals(http.getSpanId(), workflow.getParentSpanId());
             assertEquals(workflow.getSpanId(), Span.fromContext(remote).getSpanContext().getSpanId());
