@@ -79,7 +79,7 @@ docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-o
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
 
-Camunda UI routes and authentication depend on the running configuration; these URLs have not been runtime-tested.
+Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
 
 ### 2. Application and API endpoints (macOS host)
 
