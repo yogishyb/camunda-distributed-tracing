@@ -52,7 +52,7 @@ class RootMappingTest {
     }
 
     @Test
-    void joinsBothPayloadRepresentationsWithoutWorkerInput() throws Exception {
+    void joinsBothPayloadRepresentationsWithoutWorkerConfig() throws Exception {
         execute(json.readTree(fixture("enrichment-input.json")), headers(fixture("enrichment.jslt")));
         completed(json.readTree(fixture("enrichment-output.json")));
     }
@@ -61,7 +61,7 @@ class RootMappingTest {
     void exposesOnlyFourNamespaces() throws Exception {
         var root = (ObjectNode) json.readTree(fixture("enrichment-input.json"));
         var expected = root.deepCopy();
-        root.put("secret", "unrelated").putObject("workerInput").put("payload", "ignored");
+        root.put("secret", "unrelated").putObject("workerConfig").put("payload", "ignored");
         execute(root, headers("."));
         completed(expected);
     }

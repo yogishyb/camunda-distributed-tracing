@@ -21,7 +21,7 @@ post_fixture start unknown-schema
 | parallel.json | After the join, workerOutputData contains validation, first and data_transformer_B. A uses an alias, B uses the fallback. Run several times and check both orders. |
 | unknown-schema.json | Starter returns an ID, then validation opens an incident with zero retries. |
 
-For each direct start, compare X-Trace-Id against Jaeger and instanceId against Operate. Check that decisions remains empty and that result and workerInput are absent from root state.
+For each direct start, compare X-Trace-Id against Jaeger and instanceId against Operate. Check that decisions remains empty and that result and workerConfig are absent from root state.
 
 ## Message start and two intermediate messages
 

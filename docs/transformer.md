@@ -13,7 +13,7 @@
 | Stage | Benefit | Cost and decision |
 |---|---|---|
 | 1. Hardcoded trim and uppercase | Proved the worker lifecycle quickly | Changes every string, even JSON keys. Removed after the prototype. |
-| 2. Inline JSLT on workerInput.payload | Reusable engine, short paths, rules deployed with BPMN | The selected payload hides siblings. Retired to keep one input contract. |
+| 2. Inline JSLT on a single payload | Reusable engine, short paths, rules deployed with BPMN | The selected payload hides siblings. Retired to keep one input contract. |
 | 3. Named sources via FEEL, considered | Explicit dependencies and stable aliases across clients | FEEL and JSLT both need maintenance. Good when portability matters. No dedicated sources mode was built. |
 | 4. Pass messageData, considered | All incoming messages in one object | Misses earlier worker results and decisions. |
 | 5. Four workflow namespaces, implemented | One expression can combine messages, results, metadata and decisions | Wider access and coupling to names. Every mapping now starts at the same root. |
@@ -33,7 +33,7 @@ flowchart TD
 ```
 
 1. The start and catch events persist the incoming envelope in separate messageData slots. The payment ID correlates callbacks. The workflow waits for both events before scheduling Transform. The transformer never waits or queries for messages.
-2. AbstractJobHandler restores tracing. The validator and notification worker require workerInput. DataTransformerWorker always reads the workflow root.
+2. AbstractJobHandler restores tracing. The validator and notification worker require workerConfig. DataTransformerWorker always reads the workflow root.
 3. The transformer reads the activation JSON and retains workflowContext, messageData, workerOutputData and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
 4. WorkflowMapping resolves the three inline headers, compiles JSLT with imports disabled and applies it. A let binding is local to this evaluation. It writes no process variables. The helper parses only selected serialized payloads, preserving ordinary strings such as account numbers.
 5. The worker completes with result.transformation.transformedPayload. The BPMN output mapping persists one named entry. Notify receives only its notification string. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
@@ -56,7 +56,7 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 | Approval catch output | `=incomingMessage` | messageData.paymentApproved |
 | Settlement catch output | `=incomingMessage` | messageData.paymentSettled |
 | Transform output | `=result.transformation` | workerOutputData.transformation |
-| Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerInput |
+| Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 
 Keep the output alias aligned with the FEEL source. This change breaks old payload-only mappings. Drain existing instances or migrate them before switching workers. Update all expressions to start at the workflow root, remove transformer inputs and deploy the revised BPMN.
 

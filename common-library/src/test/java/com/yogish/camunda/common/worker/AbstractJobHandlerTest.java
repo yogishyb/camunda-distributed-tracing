@@ -87,7 +87,7 @@ class AbstractJobHandlerTest {
     void rejectsMissingInputWithoutBusinessExecution() {
         when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(null, null));
         handler.handle(commands, job);
-        verify(commands.newFailCommand(0L).retries(0).errorMessage("Missing workerInput mapping")).send();
+        verify(commands.newFailCommand(0L).retries(0).errorMessage("Missing workerConfig mapping")).send();
         verify(commands, never()).newCompleteCommand(anyLong());
     }
 

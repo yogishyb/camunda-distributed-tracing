@@ -23,7 +23,7 @@ Deploy the decision to your local Camunda cluster yourself. The worker evaluates
 
 ## 2. Model your payment workflow
 
-See the [scenario guide](requests/README.md) for direct starts, a message start and two catch events, parallel outputs and a second DMN using tenantId and revision. Follow the [worker contract](../../design-discussion/contract.md) for task-specific headers and mappings. The [payment-events transformer](../../docs/transformer.md) reads the workflow root and omits workerInput.
+See the [scenario guide](requests/README.md) for direct starts, a message start and two catch events, parallel outputs and a second DMN using tenantId and revision. Follow the [worker contract](../../design-discussion/contract.md) for task-specific headers and mappings. The [payment-events transformer](../../docs/transformer.md) reads the workflow root and omits workerConfig.
 
 Add a service task immediately after the start event, before payment processing. Set its job type to `data-validator` and retries to 3. A success completes the task and sets `workerOutputData.validation.valid` to true. A permanent validation/configuration failure fails the job with zero retries and opens an incident in Operate. It does not cancel or terminate the process instance; an operator can fix the registration or variables and resolve the incident. A transient Camunda client exception uses the normal retry budget and backoff.
 

@@ -1,9 +1,14 @@
 package com.yogish.camunda.datavalidator.worker;
 
-import com.yogish.camunda.datavalidator.ValidationInput;
-import com.yogish.camunda.datavalidator.ValidationOutput;
+import com.yogish.camunda.datavalidator.model.ValidationInput;
+import com.yogish.camunda.datavalidator.model.ValidationOutput;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.yogish.camunda.common.worker.JobVariables;
+import com.yogish.camunda.common.worker.WorkerResult;
+import io.camunda.client.api.response.ActivatedJob;
+import io.camunda.client.api.worker.JobClient;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.common.worker.WorkerContext;
@@ -23,12 +28,33 @@ class DataValidatorWorkerTest {
     private final WorkerContext context = new WorkerContext("tenant-a", 1L, Map.of("decisionId", "claims"));
 
     @Test
+    void bindsTaskConfigAndReturnsOnlyTheNamedResult() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JobVariables variables = mapper.readValue("""
+                {"workerConfig":{"payloadToValidate":"{}","dmnLookupParameters":{"orgId":"A"}}}
+                """, JobVariables.class);
+        ActivatedJob job = mock(ActivatedJob.class);
+        JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
+        when(job.getVariablesAsType(JobVariables.class)).thenReturn(variables);
+        when(job.getCustomHeaders()).thenReturn(Map.of("decisionId", "claims", "workerOutputName", "validation"));
+        when(job.getTenantId()).thenReturn("tenant-a");
+        when(registry.lookup("claims", Map.of("orgId", TextNode.valueOf("A")), "tenant-a"))
+                .thenReturn(new RegisteredSchema("JSON", "{}"));
+
+        worker.handle(commands, job);
+
+        verify(commands.newCompleteCommand(0L).variables(new WorkerResult<>(Map.of(
+                "validation", new ValidationOutput(true, "JSON"))))).send();
+        verify(commands, never()).newFailCommand(anyLong());
+    }
+
+    @Test
     void validatesWithArbitraryDecisionInputsAndJobTenant() {
         ValidationInput input = new ValidationInput("{}", Map.of("orgId", TextNode.valueOf("A")));
-        when(registry.lookup("claims", input.lookupParameters(), "tenant-a"))
+        when(registry.lookup("claims", input.dmnLookupParameters(), "tenant-a"))
                 .thenReturn(new RegisteredSchema("JSON", "{}"));
         assertEquals(new ValidationOutput(true, "JSON"), worker.doWork(input, context));
-        verify(registry).lookup("claims", input.lookupParameters(), "tenant-a");
+        verify(registry).lookup("claims", input.dmnLookupParameters(), "tenant-a");
     }
 
     @Test

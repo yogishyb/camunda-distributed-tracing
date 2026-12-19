@@ -89,11 +89,19 @@ class WorkflowContractTest {
                 assertEquals("=result." + name, output.getAttribute("source"));
                 assertEquals("workerOutputData." + name, output.getAttribute("target"));
                 assertTrue(targets.add(output.getAttribute("target")));
-                var inputs = task.getElementsByTagName("zeebe:input");
+                NodeList inputs = task.getElementsByTagName("zeebe:input");
                 if (type.equals("data-transformer")) {
                     assertEquals(0, inputs.getLength());
                 } else {
-                    assertEquals("workerInput", ((Element) inputs.item(0)).getAttribute("target"));
+                    assertEquals(1, inputs.getLength());
+                    Element mapping = (Element) inputs.item(0);
+                    assertEquals("workerConfig", mapping.getAttribute("target"));
+                    if (type.equals("data-validator")) {
+                        String source = mapping.getAttribute("source");
+                        String message = model.equals("claim-validation") ? "claimReceived" : "paymentReceived";
+                        assertTrue(source.contains("payloadToValidate: messageData." + message + ".payload,"));
+                        assertTrue(source.contains("dmnLookupParameters:"));
+                    }
                 }
             }
             if (model.equals("payment-events")) {
