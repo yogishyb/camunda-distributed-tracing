@@ -30,7 +30,7 @@
     <bpmn:sequenceFlow id="Flow_04lv6mv" sourceRef="Gateway_10s4b5b" targetRef="Activity_01ho653">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_0ik23lk" sourceRef="Gateway_10s4b5b" targetRef="Activity_01rebgi" />
+    <bpmn:sequenceFlow id="Flow_0ik23lk" sourceRef="Gateway_10s4b5b" targetRef="Activity_1ihvw5i" />
     <bpmn:endEvent id="Event_02rwhqh">
       <bpmn:incoming>Flow_1jfkuhx</bpmn:incoming>
     </bpmn:endEvent>
@@ -39,8 +39,19 @@
       <bpmn:extensionElements>
         <zeebe:taskDefinition type="data-transformer" />
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_0ik23lk</bpmn:incoming>
+      <bpmn:incoming>Flow_0lhkpjq</bpmn:incoming>
       <bpmn:outgoing>Flow_1jfkuhx</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="Flow_0lhkpjq" sourceRef="Activity_1ihvw5i" targetRef="Activity_01rebgi" />
+    <bpmn:serviceTask id="Activity_1ihvw5i" name="Data Validator">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="data-validator" />
+        <zeebe:ioMapping>
+          <zeebe:output source="=&#34;a&#34;" target="a" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_0ik23lk</bpmn:incoming>
+      <bpmn:outgoing>Flow_0lhkpjq</bpmn:outgoing>
     </bpmn:serviceTask>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -51,22 +62,25 @@
       <bpmndi:BPMNShape id="Event_00ayv94_di" bpmnElement="Event_00ayv94">
         <dc:Bounds x="592" y="102" width="36" height="36" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
-        <dc:Bounds x="162" y="302" width="36" height="36" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Activity_02wwm34_di" bpmnElement="Activity_01ho653">
         <dc:Bounds x="260" y="60" width="100" height="80" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_10s4b5b_di" bpmnElement="Gateway_10s4b5b" isMarkerVisible="true">
-        <dc:Bounds x="265" y="295" width="50" height="50" />
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="122" y="302" width="36" height="36" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Event_02rwhqh_di" bpmnElement="Event_02rwhqh">
-        <dc:Bounds x="572" y="302" width="36" height="36" />
+      <bpmndi:BPMNShape id="Gateway_10s4b5b_di" bpmnElement="Gateway_10s4b5b" isMarkerVisible="true">
+        <dc:Bounds x="195" y="295" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Activity_0k5p9qw_di" bpmnElement="Activity_01rebgi">
-        <dc:Bounds x="390" y="280" width="100" height="80" />
+        <dc:Bounds x="490" y="290" width="100" height="80" />
         <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_02rwhqh_di" bpmnElement="Event_02rwhqh">
+        <dc:Bounds x="682" y="312" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_01izkx2_di" bpmnElement="Activity_1ihvw5i">
+        <dc:Bounds x="318" y="290" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_1u0zql0_di" bpmnElement="Flow_1u0zql0">
         <di:waypoint x="360" y="100" />
@@ -79,22 +93,28 @@
         <di:waypoint x="592" y="120" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_0fkovz3_di" bpmnElement="Flow_0fkovz3">
-        <di:waypoint x="198" y="320" />
-        <di:waypoint x="265" y="320" />
+        <di:waypoint x="158" y="320" />
+        <di:waypoint x="195" y="320" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_04lv6mv_di" bpmnElement="Flow_04lv6mv">
-        <di:waypoint x="290" y="295" />
-        <di:waypoint x="290" y="218" />
+        <di:waypoint x="220" y="295" />
+        <di:waypoint x="220" y="218" />
         <di:waypoint x="310" y="218" />
         <di:waypoint x="310" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_0ik23lk_di" bpmnElement="Flow_0ik23lk">
-        <di:waypoint x="315" y="320" />
-        <di:waypoint x="390" y="320" />
+        <di:waypoint x="245" y="320" />
+        <di:waypoint x="318" y="320" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_1jfkuhx_di" bpmnElement="Flow_1jfkuhx">
-        <di:waypoint x="490" y="320" />
-        <di:waypoint x="572" y="320" />
+        <di:waypoint x="590" y="330" />
+        <di:waypoint x="636" y="330" />
+        <di:waypoint x="636" y="340" />
+        <di:waypoint x="685" y="340" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0lhkpjq_di" bpmnElement="Flow_0lhkpjq">
+        <di:waypoint x="418" y="330" />
+        <di:waypoint x="490" y="330" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

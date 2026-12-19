@@ -224,6 +224,13 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 
    http://localhost:8080/start-service/swagger-ui/index.html
 
+## Stop and restart the local stack
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml stop
+docker compose -f Infrastructure/docker-compose.yml start
+```
+
 ## Workflow state transformation
 
 See the [design history, interview walkthrough and Modeler setup](docs/transformer.md). The payment-events workflow combines three messages and the validator result. [Sample JSLT and test data](examples/transformer) also cover an external validation callback.

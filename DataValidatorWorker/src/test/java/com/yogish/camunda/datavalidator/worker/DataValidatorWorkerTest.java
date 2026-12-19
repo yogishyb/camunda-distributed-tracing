@@ -1,4 +1,7 @@
-package com.yogish.camunda.datavalidator;
+package com.yogish.camunda.datavalidator.worker;
+
+import com.yogish.camunda.datavalidator.ValidationInput;
+import com.yogish.camunda.datavalidator.ValidationOutput;
 
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
