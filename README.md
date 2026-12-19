@@ -32,12 +32,27 @@ Start the infrastructure below and deploy [data-processing.bpmn](processes/data-
 
 Deploy the example [payment schema registry DMN](examples/payment-processor/payment-schema-registry.dmn) from Camunda Modeler. See the [payment processor guide](examples/payment-processor/README.md) for configuring your own DMN table and test payloads.
 
-Use `POST /start-service/start` for JSON requests. Multipart callers now use `POST /start-service/start/file` with a UTF-8 JSON file, client code and schema ID.
+### Start from a business file
+
+In Swagger, use `POST /start-service/start/file`. Upload only the business JSON in `payloadFile` (UTF-8, up to 256 KiB). Enter `attributes` as a JSON object in the text field. It replaces the old clientCode and schemaId form fields. Use `{}` when no metadata is needed. Invalid JSON, duplicate keys, blank keys and more than 64 top-level keys return HTTP 400. The text field accepts up to 65,536 characters.
+
+Deploy [claim-validation.bpmn](processes/claim-validation.bpmn) and [claim-schema-registry.dmn](examples/payment-processor/claim-schema-registry.dmn). Upload [claim.json](examples/payment-processor/claim.json), which contains only the claim. The file in the requests directory is the complete request for the separate JSON endpoint.
+
+```bash
+curl -fS http://localhost:8080/start-service/start/file \
+  -F workflowName=CLAIM_VALIDATION_WF -F workflowVersion=LATEST \
+  -F 'attributes={"tenantId":"ACME","revision":2}' \
+  -F 'payloadFile=@examples/payment-processor/claim.json;type=application/json'
+```
+
+In Operate, inspect `messageData.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
+
+For payments, use the same endpoint with the payment lookup fields.
 
 ```bash
 curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=data-processing -F workflowVersion=LATEST \
-  -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
+  -F 'attributes={"clientCode":"CLIENT-A","schemaId":"PAYMENT-V1"}' \
   -F 'payloadFile=@examples/payment-processor/valid-payment.json;type=application/json'
 ```
 

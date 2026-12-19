@@ -42,14 +42,13 @@ Deploy a BPMN process of your choice with the validation task, then call the sta
 curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=data-processing \
   -F workflowVersion=LATEST \
-  -F clientCode=CLIENT-A \
-  -F schemaId=PAYMENT-V1 \
+  -F 'attributes={"clientCode":"CLIENT-A","schemaId":"PAYMENT-V1"}' \
   -F 'payloadFile=@examples/payment-processor/valid-payment.json;type=application/json'
 ```
 
 For the existing demo, use `workflowName=data-processing` instead. Start its remaining workers if needed. The endpoint returns the instance key as soon as the instance is created; use Operate to observe asynchronous validation.
 
-The workflow variables remain flat for now: `payload` (original UTF-8 JSON text), `clientCode`, and `schemaId`. Intermediate event variable scoping is deferred. The worker leaves the original payload untouched.
+The starter keeps the UTF-8 file in `ingestionMessage.payload` and the parsed object in `ingestionMessage.attributes`. The BPMN start event chooses the message slot.
 
 ## 4. Test cases
 

@@ -79,9 +79,16 @@ class WorkflowContractTest {
             assertEquals(1, starts.getLength());
             var outputs = ((Element) starts.item(0)).getElementsByTagNameNS(
                     "http://camunda.org/schema/zeebe/1.0", "output");
-            String slot = model.equals("claim-validation") ? "claimReceived" : "paymentReceived";
-            var expected = java.util.Map.of("messageData." + slot, "=ingestionMessage",
-                    "workflowContext", "=workflowContext", "decisions", "={}", "workerOutputData", "={}");
+            String slot = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
+            var expected = new java.util.HashMap<String, String>();
+            expected.put("messageData." + slot, "=ingestionMessage");
+            expected.put("workflowContext", "=workflowContext");
+            if (model.equals("claim-validation")) {
+                assertEquals("CLAIM_VALIDATION_WF", ((Element) starts.item(0).getParentNode()).getAttribute("id"));
+            } else {
+                expected.put("decisions", "={}");
+                expected.put("workerOutputData", "={}");
+            }
             var actual = new java.util.HashMap<String, String>();
             for (int i = 0; i < outputs.getLength(); i++) {
                 var output = (Element) outputs.item(i);
@@ -126,7 +133,7 @@ class WorkflowContractTest {
                     assertEquals("workerConfig", mapping.getAttribute("target"));
                     if (type.equals("data-validator")) {
                         String source = mapping.getAttribute("source");
-                        String message = model.equals("claim-validation") ? "claimReceived" : "paymentReceived";
+                        String message = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
                         assertTrue(source.contains("payloadToValidate: messageData." + message + ".payload,"));
                         assertTrue(source.contains("dmnLookupParameters:"));
                     }

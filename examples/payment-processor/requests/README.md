@@ -1,5 +1,7 @@
 # End-to-end test scenarios
 
+These files are HTTP request envelopes. For multipart uploads, use the [business file examples](../../../README.md#start-from-a-business-file).
+
 From the repository root, start the local infrastructure and four services as described in the [project guide](../../../README.md). Deploy the four BPMN files in processes and both DMN files in examples/payment-processor using Camunda Modeler. These commands target the local Spring profile. No sample deploys itself.
 
 ```bash
@@ -17,7 +19,7 @@ post_fixture start unknown-schema
 | Request | Expected result in Operate |
 |---|---|
 | start.json | data-processing completes. Check paymentReceived, validation.valid, transformation.transformedPayload and notification.status SIMULATED. |
-| claim.json | claim-validation selects ACME and numeric revision 2 with no payment fields. Validation succeeds. |
+| claim.json | CLAIM_VALIDATION_WF selects ACME and numeric revision 2 with no payment fields. Validation succeeds. |
 | parallel.json | After the join, workerOutputData contains validation, first and data_transformer_B. A uses an alias, B uses the fallback. Run several times and check both orders. |
 | unknown-schema.json | Starter returns an ID, then validation opens an incident with zero retries. |
 
@@ -43,7 +45,7 @@ For another run, choose fresh message IDs and a fresh payment identifier. Update
 ```bash
 for file in malformed-payment invalid-payment; do
   curl -i -sS "$base/start/file" -F workflowName=data-processing \
-    -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
+    -F 'attributes={"clientCode":"CLIENT-A","schemaId":"PAYMENT-V1"}' \
     -F "payloadFile=@examples/payment-processor/$file.json;type=application/json"
 done
 curl -i -sS "$base/messages/approval" -H 'Content-Type: application/json' \
