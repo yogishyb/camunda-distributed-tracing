@@ -4,6 +4,7 @@ import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
 import io.camunda.client.api.worker.JobClient;
 import io.camunda.client.api.worker.JobWorker;
+import io.camunda.client.api.worker.JobWorkerBuilderStep1.JobWorkerBuilderStep3;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class AbstractJobHandlerTest {
 
     @Test
     void registersAndClosesOnlyOnce() {
-        var builder = client.newWorker().jobType("validate").handler(handler);
+        JobWorkerBuilderStep3 builder = client.newWorker().jobType("validate").handler(handler);
         JobWorker worker = mock(JobWorker.class);
         when(builder.open()).thenReturn(worker);
         handler.registerWorker();
@@ -47,7 +48,7 @@ class AbstractJobHandlerTest {
 
     @Test
     void permanentFailureCreatesIncidentWithoutRetries() {
-        var permanent = new AbstractJobHandler(client, "validate") {
+        AbstractJobHandler permanent = new AbstractJobHandler(client, "validate") {
             @Override
             protected Map<String, Object> doWork(ActivatedJob job) {
                 throw new NonRetryableJobException("JSON schema validation failed");

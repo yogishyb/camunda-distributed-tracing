@@ -2,6 +2,7 @@ package com.yogish.camunda.datavalidator.schema;
 
 import com.yogish.camunda.common.NonRetryableJobException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +13,7 @@ class JsonSchemaValidatorTest {
     private final JsonSchemaValidator validator = new JsonSchemaValidator();
 
     private static String fixture(String name) throws IOException {
-        try (var stream = JsonSchemaValidatorTest.class.getResourceAsStream("/" + name)) {
+        try (InputStream stream = JsonSchemaValidatorTest.class.getResourceAsStream("/" + name)) {
             assertNotNull(stream);
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
@@ -27,7 +28,7 @@ class JsonSchemaValidatorTest {
     @ParameterizedTest
     @ValueSource(strings = {"invalid-payment.json", "malformed-payment.json"})
     void rejectsInvalidPaymentExamples(String file) throws IOException {
-        var failure = assertThrows(NonRetryableJobException.class,
+        NonRetryableJobException failure = assertThrows(NonRetryableJobException.class,
                 () -> validator.validate(fixture(file), fixture("payment-request.schema.json")));
         assertTrue(failure.getMessage().startsWith(file.startsWith("invalid")
                 ? "JSON schema validation failed" : "Invalid JSON payload"));
@@ -61,7 +62,7 @@ class JsonSchemaValidatorTest {
 
     @Test
     void assertsFormats() {
-        var failure = assertThrows(NonRetryableJobException.class,
+        NonRetryableJobException failure = assertThrows(NonRetryableJobException.class,
                 () -> validator.validate("\"not-an-email\"", "{\"type\":\"string\",\"format\":\"email\"}"));
         assertTrue(failure.getMessage().contains("format"));
     }
@@ -83,7 +84,7 @@ class JsonSchemaValidatorTest {
 
     @Test
     void rejectsUnsupportedSchemaType() {
-        var factory = new SchemaValidatorFactory(validator);
+        SchemaValidatorFactory factory = new SchemaValidatorFactory(validator);
         assertSame(validator, factory.getValidator("JSON"));
         assertThrows(NonRetryableJobException.class, () -> factory.getValidator("XML"));
     }

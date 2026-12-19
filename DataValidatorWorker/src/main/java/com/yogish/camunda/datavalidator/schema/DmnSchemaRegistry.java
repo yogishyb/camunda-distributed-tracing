@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.yogish.camunda.common.NonRetryableJobException;
 import io.camunda.client.CamundaClient;
+import io.camunda.client.api.command.EvaluateDecisionCommandStep1.EvaluateDecisionCommandStep2;
+import io.camunda.client.api.response.EvaluateDecisionResponse;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,14 +22,14 @@ public class DmnSchemaRegistry {
     }
 
     public RegisteredSchema lookup(String clientCode, String schemaId, String tenantId) {
-        var command = client.newEvaluateDecisionCommand()
+        EvaluateDecisionCommandStep2 command = client.newEvaluateDecisionCommand()
                 .decisionId(decisionId)
                 .variables(Map.of("clientCode", clientCode, "schemaId", schemaId));
         if (tenantId != null && !tenantId.isBlank()) {
             command = command.tenantId(tenantId);
         }
         // Transport exceptions propagate to the shared retry handler.
-        var response = command.send().join();
+        EvaluateDecisionResponse response = command.send().join();
         if ((response.getFailedDecisionId() != null && !response.getFailedDecisionId().isBlank())
                 || (response.getFailureMessage() != null && !response.getFailureMessage().isBlank())) {
             throw new NonRetryableJobException("Schema registry decision evaluation failed");

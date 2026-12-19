@@ -3,6 +3,7 @@ package com.yogish.camunda.datavalidator;
 import com.yogish.camunda.common.AbstractJobHandler;
 import com.yogish.camunda.common.NonRetryableJobException;
 import com.yogish.camunda.datavalidator.schema.DmnSchemaRegistry;
+import com.yogish.camunda.datavalidator.schema.RegisteredSchema;
 import com.yogish.camunda.datavalidator.schema.SchemaValidatorFactory;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
@@ -24,11 +25,11 @@ public class DataValidatorWorker extends AbstractJobHandler {
 
     @Override
     protected Map<String, Object> doWork(ActivatedJob job) {
-        var variables = job.getVariablesAsMap();
+        Map<String, Object> variables = job.getVariablesAsMap();
         String clientCode = requiredString(variables, "clientCode", 128);
         String schemaId = requiredString(variables, "schemaId", 128);
         String payload = requiredString(variables, "payload", 262_144);
-        var schema = registry.lookup(clientCode, schemaId, job.getTenantId());
+        RegisteredSchema schema = registry.lookup(clientCode, schemaId, job.getTenantId());
         validators.getValidator(schema.schemaType()).validate(payload, schema.schema());
         return Map.of("validated", true);
     }

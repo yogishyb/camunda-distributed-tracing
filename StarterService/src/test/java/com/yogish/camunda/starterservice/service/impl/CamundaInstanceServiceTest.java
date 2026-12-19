@@ -1,8 +1,11 @@
 package com.yogish.camunda.starterservice.service.impl;
 
+import com.yogish.camunda.starterservice.dto.response.InstanceStartResponseDto;
 import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.starterservice.service.StartInstanceCommand;
 import io.camunda.client.CamundaClient;
+import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep2;
+import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep3;
 import io.camunda.client.api.response.ProcessInstanceEvent;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -24,14 +27,14 @@ class CamundaInstanceServiceTest {
     @NullSource
     @ValueSource(strings = {"LATEST", "3"})
     void startsRequestedVersion(String version) {
-        var command = client.newCreateInstanceCommand().bpmnProcessId("data-processing");
-        var selected = "3".equals(version) ? command.version(3) : command.latestVersion();
-        var result = mock(ProcessInstanceEvent.class);
+        CreateProcessInstanceCommandStep2 command = client.newCreateInstanceCommand().bpmnProcessId("data-processing");
+        CreateProcessInstanceCommandStep3 selected = "3".equals(version) ? command.version(3) : command.latestVersion();
+        ProcessInstanceEvent result = mock(ProcessInstanceEvent.class);
         when(result.getProcessInstanceKey()).thenReturn(123L);
         when(result.getVersion()).thenReturn(3);
         when(selected.variables(Map.of("payload", "{\"name\":\"café\"}", "clientCode", "CLIENT-A",
                                   "schemaId", "PAYMENT-V1")).send().join()).thenReturn(result);
-        var response = service.startInstance(request(version));
+        InstanceStartResponseDto response = service.startInstance(request(version));
         assertEquals("123", response.instanceId());
         assertEquals(3, response.workflowVersion());
     }

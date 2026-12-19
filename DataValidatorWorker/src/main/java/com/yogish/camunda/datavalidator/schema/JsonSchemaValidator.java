@@ -2,6 +2,7 @@ package com.yogish.camunda.datavalidator.schema;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
@@ -9,6 +10,7 @@ import com.networknt.schema.SchemaRegistryConfig;
 import com.networknt.schema.SpecificationVersion;
 import com.yogish.camunda.common.NonRetryableJobException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -39,7 +41,7 @@ public class JsonSchemaValidator implements SchemaValidator {
         if (schema.length() > 65_536) {
             throw new NonRetryableJobException("Registered schema exceeds 64 Ki characters");
         }
-        var schemaNode = parse(schema, "Registered schema is invalid JSON");
+        JsonNode schemaNode = parse(schema, "Registered schema is invalid JSON");
         if (!schemaNode.isObject()) {
             throw new NonRetryableJobException("Expected a JSON schema object of at most 64 Ki characters");
         }
@@ -49,9 +51,9 @@ public class JsonSchemaValidator implements SchemaValidator {
             if (!metaSchema.validate(schemaNode).isEmpty()) {
                 throw new NonRetryableJobException("Registered schema is not valid Draft 2020-12");
             }
-            var compiled = registry.getSchema(schemaNode);
+            Schema compiled = registry.getSchema(schemaNode);
             compiled.initializeValidators();
-            var errors = compiled.validate(instance);
+            List<Error> errors = compiled.validate(instance);
             if (!errors.isEmpty()) {
                 // Keyword only, never payload content or values from validation messages.
                 throw new NonRetryableJobException("JSON schema validation failed (keyword: "
@@ -80,12 +82,12 @@ public class JsonSchemaValidator implements SchemaValidator {
     // This also prevents reading arbitrary classpath or file resources.
     private static void checkReferences(JsonNode node) {
         if (node.isObject()) {
-            var dialect = node.get("$schema");
+            JsonNode dialect = node.get("$schema");
             if (dialect != null && !DRAFT.equals(dialect.asText())) {
                 throw new NonRetryableJobException("Only JSON Schema Draft 2020-12 is supported");
             }
             for (String keyword : new String[]{"$ref", "$dynamicRef", "$recursiveRef"}) {
-                var reference = node.get(keyword);
+                JsonNode reference = node.get(keyword);
                 if (reference != null && (!reference.isTextual() || !reference.asText().startsWith("#"))) {
                     throw new NonRetryableJobException("External schema references are not supported");
                 }
@@ -94,7 +96,7 @@ public class JsonSchemaValidator implements SchemaValidator {
             // literal enum/const/example values can legitimately include "$ref".
             for (String keyword : new String[]{"$defs", "properties", "patternProperties", "dependentSchemas",
                     "allOf", "anyOf", "oneOf", "prefixItems"}) {
-                var children = node.path(keyword);
+                JsonNode children = node.path(keyword);
                 if (children.isContainerNode()) {
                     children.forEach(JsonSchemaValidator::checkReferences);
                 }

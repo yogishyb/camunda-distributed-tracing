@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -29,7 +30,7 @@ public class InstanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public InstanceStartResponseDto startInstance(@Valid @ModelAttribute StartInstanceDto request)
             throws IOException {
-        var file = request.getPayloadFile();
+        MultipartFile file = request.getPayloadFile();
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payloadFile is required");
         }

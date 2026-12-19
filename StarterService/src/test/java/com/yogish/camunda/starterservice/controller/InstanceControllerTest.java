@@ -26,7 +26,7 @@ class InstanceControllerTest {
     @Test
     void forwardsMultipartRequestAsServiceCommand() throws Exception {
         String payload = "{\"name\":\"café\"}";
-        var command = new StartInstanceCommand("PAYMENT_PROCESSOR", "LATEST", "CLIENT-A", "PAYMENT-V1", payload);
+        StartInstanceCommand command = new StartInstanceCommand("PAYMENT_PROCESSOR", "LATEST", "CLIENT-A", "PAYMENT-V1", payload);
         when(service.startInstance(command)).thenReturn(new InstanceStartResponseDto("123", "PAYMENT_PROCESSOR", 1));
         mvc.perform(multipart("/start")
                 .file(new MockMultipartFile("payloadFile", "payment.json", "application/json",

@@ -5,6 +5,9 @@ import com.yogish.camunda.starterservice.service.InstanceService;
 import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.starterservice.service.StartInstanceCommand;
 import io.camunda.client.CamundaClient;
+import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep2;
+import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep3;
+import io.camunda.client.api.response.ProcessInstanceEvent;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
@@ -19,10 +22,10 @@ public class CamundaInstanceService implements InstanceService {
     @Override
     public InstanceStartResponseDto startInstance(StartInstanceCommand request) {
         String version = request.workflowVersion();
-        var command = client.newCreateInstanceCommand().bpmnProcessId(request.workflowName().strip());
-        var selected = version == null || version.isBlank() || "LATEST".equalsIgnoreCase(version.strip())
+        CreateProcessInstanceCommandStep2 command = client.newCreateInstanceCommand().bpmnProcessId(request.workflowName().strip());
+        CreateProcessInstanceCommandStep3 selected = version == null || version.isBlank() || "LATEST".equalsIgnoreCase(version.strip())
                 ? command.latestVersion() : command.version(parseVersion(version));
-        var instance = selected.variables(Map.of("payload", request.payload(),
+        ProcessInstanceEvent instance = selected.variables(Map.of("payload", request.payload(),
                 "clientCode", request.clientCode().strip(), "schemaId", request.schemaId().strip()))
                 .send().join();
         return new InstanceStartResponseDto(Long.toString(instance.getProcessInstanceKey()),

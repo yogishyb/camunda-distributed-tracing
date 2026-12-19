@@ -2,6 +2,7 @@ package com.yogish.camunda.datavalidator.schema;
 
 import com.yogish.camunda.common.NonRetryableJobException;
 import io.camunda.client.CamundaClient;
+import io.camunda.client.api.command.EvaluateDecisionCommandStep1.EvaluateDecisionCommandStep2;
 import io.camunda.client.api.response.EvaluateDecisionResponse;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class DmnSchemaRegistryTest {
     private final EvaluateDecisionResponse response = mock(EvaluateDecisionResponse.class);
 
     private void mockResponse(String output) {
-        var command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
+        EvaluateDecisionCommandStep2 command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
         when(command.send().join()).thenReturn(response);
         clearInvocations(command);
         when(response.getDecisionOutput()).thenReturn(output);
@@ -39,8 +40,8 @@ class DmnSchemaRegistryTest {
 
     @Test
     void usesTheJobTenant() {
-        var command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
-        var tenantCommand = command.tenantId("tenant-a");
+        EvaluateDecisionCommandStep2 command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
+        EvaluateDecisionCommandStep2 tenantCommand = command.tenantId("tenant-a");
         when(tenantCommand.send().join()).thenReturn(response);
         when(response.getDecisionOutput()).thenReturn("{\"schemaType\":\"JSON\",\"schema\":\"{}\"}");
         clearInvocations(command, tenantCommand);
@@ -58,7 +59,7 @@ class DmnSchemaRegistryTest {
 
     @Test
     void propagatesTransientTransportFailure() {
-        var command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
+        EvaluateDecisionCommandStep2 command = client.newEvaluateDecisionCommand().decisionId("registry").variables(inputs);
         when(command.send()).thenThrow(new IllegalStateException("Unavailable"));
         assertThrows(IllegalStateException.class, () -> registry.lookup("CLIENT-A", "PAYMENT-V1", null));
     }
