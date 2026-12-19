@@ -49,6 +49,13 @@ public abstract class AbstractJobHandler implements JobHandler {
         Map<String, Object> output;
         try {
             output = doWork(job);
+        } catch (NonRetryableJobException failure) {
+            log.warn("Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
+            client.newFailCommand(job.getKey())
+                    .retries(0)
+                    .errorMessage(failure.getMessage())
+                    .send().join();
+            return;
         } catch (Exception failure) {
             log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
             client.newFailCommand(job.getKey())

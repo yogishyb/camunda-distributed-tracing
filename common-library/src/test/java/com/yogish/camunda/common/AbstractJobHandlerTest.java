@@ -46,6 +46,21 @@ class AbstractJobHandlerTest {
     }
 
     @Test
+    void permanentFailureCreatesIncidentWithoutRetries() {
+        var permanent = new AbstractJobHandler(client, "validate") {
+            @Override
+            protected Map<String, Object> doWork(ActivatedJob job) {
+                throw new NonRetryableJobException("JSON schema validation failed");
+            }
+        };
+        when(job.getRetries()).thenReturn(3);
+        permanent.handle(commands, job);
+        verify(commands.newFailCommand(0L).retries(0)
+                .errorMessage("JSON schema validation failed")).send();
+        verify(commands, never()).newCompleteCommand(anyLong());
+    }
+
+    @Test
     void failsWithOneFewerRetry() {
         when(job.getRetries()).thenReturn(3);
         handler.handle(commands, job);

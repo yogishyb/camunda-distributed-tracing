@@ -1,6 +1,9 @@
 package com.yogish.camunda.datavalidator;
 
 import com.yogish.camunda.common.AbstractJobHandler;
+import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.datavalidator.schema.DmnSchemaRegistry;
+import com.yogish.camunda.datavalidator.schema.SchemaValidatorFactory;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
 import java.util.Map;
@@ -9,15 +12,31 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class DataValidatorWorker extends AbstractJobHandler {
-    public DataValidatorWorker(CamundaClient client, @Value("${worker.job-type}") String jobType) {
+    private final DmnSchemaRegistry registry;
+    private final SchemaValidatorFactory validators;
+
+    public DataValidatorWorker(CamundaClient client, @Value("${worker.job-type}") String jobType,
+                               DmnSchemaRegistry registry, SchemaValidatorFactory validators) {
         super(client, jobType);
+        this.registry = registry;
+        this.validators = validators;
     }
 
     @Override
     protected Map<String, Object> doWork(ActivatedJob job) {
-        if (!(job.getVariablesAsMap().get("payload") instanceof String value) || value.isBlank()) {
-            throw new IllegalArgumentException("Missing payload");
-        }
+        var variables = job.getVariablesAsMap();
+        String clientCode = requiredString(variables, "clientCode", 128);
+        String schemaId = requiredString(variables, "schemaId", 128);
+        String payload = requiredString(variables, "payload", 262_144);
+        var schema = registry.lookup(clientCode, schemaId, job.getTenantId());
+        validators.getValidator(schema.schemaType()).validate(payload, schema.schema());
         return Map.of("validated", true);
+    }
+
+    private static String requiredString(Map<String, Object> variables, String key, int maxLength) {
+        if (!(variables.get(key) instanceof String value) || value.isBlank() || value.length() > maxLength) {
+            throw new NonRetryableJobException("Invalid or missing workflow variable: " + key);
+        }
+        return value;
     }
 }

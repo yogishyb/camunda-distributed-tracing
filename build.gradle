@@ -28,6 +28,8 @@ subprojects {
     // Match the HTTP transport required by camunda-client-java 8.10.5.
     ext['httpclient5.version'] = '5.6.5'
     ext['httpcore5.version'] = '5.4.4'
+    // Align Jackson with Camunda 8.10.5 and the JSON schema validator.
+    ext['jackson-bom.version'] = '2.22.3'
 
     dependencyManagement {
         imports {
@@ -98,5 +100,13 @@ project(':StarterService') {
         implementation 'io.opentelemetry:opentelemetry-api'
         implementation 'io.opentelemetry:opentelemetry-sdk'
         implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
+    }
+}
+
+project(':DataValidatorWorker') {
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor')
+    dependencies {
+        implementation 'com.networknt:json-schema-validator:2.0.8'
+        implementation 'com.fasterxml.jackson.core:jackson-databind'
     }
 }

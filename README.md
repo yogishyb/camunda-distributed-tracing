@@ -13,22 +13,26 @@ Start the infrastructure below and deploy [data-processing.bpmn](processes/data-
 ./gradlew :StarterService:bootRun
 ```
 
-Start an instance with a small UTF-8 text file.
+Deploy the example [payment schema registry DMN](examples/payment-processor/payment-schema-registry.dmn) from Camunda Modeler. See the [payment processor guide](examples/payment-processor/README.md) for configuring your own DMN table and test payloads.
+
+Start an instance with a UTF-8 JSON file, client code and schema ID.
 
 ```bash
-printf 'Hello Camunda' | curl -fS http://localhost:8080/start-service/start \
-  -F workflowName=data-processing -F workflowVersion=LATEST -F 'payloadFile=@-;filename=payload.txt'
+curl -fS http://localhost:8080/start-service/start \
+  -F workflowName=data-processing -F workflowVersion=LATEST \
+  -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
+  -F 'payloadFile=@examples/payment-processor/valid-payment.json;type=application/json'
 ```
 
-Use the BPMN process ID for `workflowName`. Omit the version for latest or supply a positive integer. The response includes the instance key as `instanceId` and the resolved version. Check progress in Operate.
+StarterService separates multipart HTTP handling (`InstanceController`), the application contract (`InstanceService`), and Camunda process creation (`CamundaInstanceService`). Use the BPMN process ID for `workflowName`. Omit the version for latest or supply a positive integer. The response includes the instance key as `instanceId` and the resolved version. Check progress in Operate.
 
 | Module | Default worker.job-type | Behavior |
 |---|---|---|
-| DataValidatorWorker | data-validator | Rejects blank payloads and sets validated |
+| DataValidatorWorker | data-validator | Evaluates the DMN registry and validates JSON against the registered schema |
 | DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
 | MailNotificationWorker | mail-notification | Logs the instance key and sets mailStatus to SIMULATED. No email is sent. |
 
-All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Worker exceptions consume one retry with a five-second backoff.
+All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Transient worker exceptions consume one retry with a five-second backoff. Permanent validation failures create an incident immediately with zero retries.
 
 ## Quick start (macOS)
 

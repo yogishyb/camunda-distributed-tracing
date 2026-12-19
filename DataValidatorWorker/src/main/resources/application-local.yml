@@ -5,3 +5,5 @@ camunda:
 
 worker:
   job-type: data-validator
+
+  schema-decision-id: payment-schema-registry

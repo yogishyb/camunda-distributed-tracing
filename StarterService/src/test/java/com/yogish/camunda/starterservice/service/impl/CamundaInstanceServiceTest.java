@@ -1,0 +1,43 @@
+package com.yogish.camunda.starterservice.service.impl;
+
+import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
+import com.yogish.camunda.starterservice.service.StartInstanceCommand;
+import io.camunda.client.CamundaClient;
+import io.camunda.client.api.response.ProcessInstanceEvent;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CamundaInstanceServiceTest {
+    private final CamundaClient client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
+    private final CamundaInstanceService service = new CamundaInstanceService(client);
+
+    private StartInstanceCommand request(String version) {
+        return new StartInstanceCommand("data-processing", version, "CLIENT-A", "PAYMENT-V1", "{\"name\":\"café\"}");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"LATEST", "3"})
+    void startsRequestedVersion(String version) {
+        var command = client.newCreateInstanceCommand().bpmnProcessId("data-processing");
+        var selected = "3".equals(version) ? command.version(3) : command.latestVersion();
+        var result = mock(ProcessInstanceEvent.class);
+        when(result.getProcessInstanceKey()).thenReturn(123L);
+        when(result.getVersion()).thenReturn(3);
+        when(selected.variables(Map.of("payload", "{\"name\":\"café\"}", "clientCode", "CLIENT-A",
+                                  "schemaId", "PAYMENT-V1")).send().join()).thenReturn(result);
+        var response = service.startInstance(request(version));
+        assertEquals("123", response.instanceId());
+        assertEquals(3, response.workflowVersion());
+    }
+
+    @Test
+    void rejectsInvalidVersion() {
+        assertThrows(InvalidWorkflowVersionException.class, () -> service.startInstance(request("0")));
+    }
+}
