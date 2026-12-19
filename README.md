@@ -2,6 +2,11 @@
 
 A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
+## Design discussion
+
+- [Architecture, design rationale, trade-offs and implementation plan](design-discussion/README.md) — Mermaid diagrams on GitHub.
+- [Visual HTML design document](design-discussion/index.html) — open locally in a browser; includes offline diagram previews and optional Mermaid rendering.
+
 ## Run the three-worker example
 
 Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.

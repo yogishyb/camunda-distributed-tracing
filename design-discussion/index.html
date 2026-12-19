@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camunda Distributed Tracing | Design Discussion</title>
+<style>
+:root{--ink:#17253a;--muted:#506078;--line:#d9e1ea;--paper:#fff;--accent:#245b96;--soft:#f3f6fa;--green:#236746;--amber:#815411}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f0f3f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:#175c9e;text-underline-offset:3px}a:hover{color:#0c3971}header{background:#14263e;color:#fff;padding:44px 32px 36px;border-bottom:5px solid #4e8bc7}header .inner{max-width:1120px;margin:auto}header a{color:#b8d9ff}header p{max-width:800px;color:#dce8f5;margin:8px 0 0}h1{font-size:clamp(30px,5vw,47px);line-height:1.12;margin:12px 0 16px;letter-spacing:-1.3px}h2{font-size:27px;line-height:1.24;letter-spacing:-.45px;margin:0 0 14px}h3{font-size:19px;line-height:1.4;margin:20px 0 8px}h4{font-size:16px;margin:14px 0 4px}.eyebrow{font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:#b5cdeb;font-weight:700}.layout{max-width:1220px;margin:0 auto;display:grid;grid-template-columns:238px minmax(0,1fr);gap:26px;padding:26px 24px 64px}nav{align-self:start;position:sticky;top:18px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}nav strong{display:block;margin-bottom:10px}nav a{display:block;font-size:14px;line-height:1.4;padding:7px 0;text-decoration:none}main{min-width:0}section{background:#fff;padding:28px;margin-bottom:22px;border:1px solid var(--line);border-radius:14px;scroll-margin-top:16px}p{margin:8px 0 14px}ul,ol{padding-left:24px}li{margin:5px 0}.tag{display:inline-block;border-radius:20px;font-size:12px;font-weight:700;padding:3px 9px;line-height:1.5;white-space:normal}.implemented{background:#e6f3ec;color:var(--green)}.proposed{background:#eee8f8;color:#68428f}.pending{background:#fff0d9;color:var(--amber)}.overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0}.tile{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px}.tile strong{display:block;margin:5px 0}.tile p{font-size:14px;margin:3px 0}.note{background:#eaf2fb;border-left:4px solid #427bb3;padding:13px 16px;margin:16px 0;border-radius:5px}.warn{background:#fff5e4;border-left-color:#ba812e}.danger{background:#fff0ef;border-left-color:#b34742}.table-wrap{overflow:auto;margin:15px 0}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eaf0f7;color:#263b55;font-size:13px}td:first-child{font-weight:600}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{color:#244e80;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;background:#f5f7fa;border:1px solid var(--line);padding:14px;border-radius:8px;overflow:auto}figure{margin:20px 0;border:1px solid var(--line);border-radius:10px;padding:16px;background:#fbfcfe}.figure-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}.figure-head h3{margin:0}.figure-num{color:var(--muted);font-size:12px}.diagram{margin:16px 0;text-align:center;overflow:auto}.diagram svg{width:auto;max-width:100%;height:auto;display:block;margin:auto}figcaption{font-size:14px;color:var(--muted)}details{margin-top:12px}summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:600}button{font:inherit;font-size:13px;color:#193f6b;background:#fff;border:1px solid #a5bfda;padding:7px 12px;border-radius:7px;cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #4e8bc7;outline-offset:3px}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.decision{border-left:3px solid #427bb3;padding-left:14px;margin:20px 0}.decision h3{margin:0 0 4px}.foot{color:var(--muted);font-size:13px}footer{padding:12px 0 0;color:var(--muted);text-align:center}
+@media(max-width:760px){.layout{display:block;padding:14px}nav{position:static;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:0 16px}nav strong{width:100%}section{padding:18px}header{padding:28px 18px}th,td{padding:9px 7px}}@media print{body{background:white;font-size:11pt}nav,.buttons,details{display:none}header{padding:14px;background:white;color:var(--ink);border-bottom:2px solid var(--ink)}header p,header .eyebrow,header a{color:var(--ink)}.layout{display:block;padding:0;max-width:none}section{border:0;padding:12px 0;margin:0}figure,.tile,.note,table tr,pre{break-inside:avoid}a{color:var(--ink)}h2,h3{break-after:avoid}}
+</style></head><body>
+<header><div class="inner"><div class="eyebrow">Architecture &amp; decision record</div><h1>Camunda Distributed Tracing</h1><p>How the current implementation works, why the design was chosen, and what we plan to build next.</p><p><a href="https://github.com/yogishyb/camunda-distributed-tracing/pull/4">Pull request #4</a> · <code style="color:#dce8f5">feature/add-distributed-tracing</code> · 20 December 2026</p></div></header>
+<div class="layout"><nav aria-label="Document sections"><strong>Contents</strong><a href="#status">Scope and status</a><a href="#architecture">Runtime architecture</a><a href="#trace">Trace propagation</a><a href="#validation">Validation and worker lifecycle</a><a href="#contract">Proposed variable contract</a><a href="#output">Proposed worker outputs</a><a href="#parallel">Parallel execution</a><a href="#events">Intermediate events</a><a href="#decisions">Decisions and trade-offs</a><a href="#tomorrow">Tomorrow's implementation plan</a><a href="#review">Review and references</a></nav><main>
+<section id="status"><h2>Scope and status</h2><p>Portfolio and learning project: demonstrate independent, AI-assisted backend delivery from local development to production. This document records the current trace implementation and the proposed generic worker contract. It is a design record, not a claim that every proposed feature is implemented.</p>
+<div class="overview"><div class="tile"><span class="tag implemented">Implemented</span><strong>Tracing foundation</strong><p>REST start, W3C context, common SDK, three workers, error spans, local YAML.</p></div><div class="tile"><span class="tag proposed">Proposed</span><strong>Worker output contract</strong><p>Nested businessData, workerData, custom headers, activity ID fallback and mapping policy.</p></div><div class="tile"><span class="tag pending">Deferred</span><strong>Extended platform</strong><p>Intermediate publisher, human tasks, Kafka, connection profiles, production delivery.</p></div></div>
+<div class="note">Previous clean JDK 21 Gradle build: <strong>44 automated tests passed</strong>. Live Camunda / Docker / Jaeger integration remains pending. This documentation-only change does not change Java, BPMN, or configuration.</div>
+<p class="foot">Diagrams have offline previews. Use the button to render their original Mermaid sources via a pinned CDN when online, or expand the source below each diagram. GitHub's Markdown preview renders the companion Mermaid examples.</p><div class="buttons"><button id="render">Render with Mermaid (online)</button><button onclick="window.print()">Print / save PDF</button></div><p id="render-status" role="status" class="foot">Offline previews are shown.</p></section>
+<section id="architecture"><h2>Runtime architecture <span class="tag implemented">Implemented</span></h2><p>The starter accepts a multipart JSON file, client code, schema ID and workflow name/version, returning the instance ID and trace ID header. Camunda schedules service jobs. Validator, transformer and notification are independently running Spring services; transformation and email behavior are intentionally mocked for this tracing milestone.</p><figure><div class="figure-head"><h3>Runtime architecture</h3><span class="figure-num">Diagram 01</span></div><div class="diagram" id="diagram-1"><svg role="img" aria-label="Runtime architecture" width="563pt" height="587pt"
+ viewBox="0.00 0.00 563.30 586.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-1-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 572.4)">
+<!-- client -->
+<g id="offline-1-node1" class="node">
+<title>client</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M432.5,-558C432.5,-558 368.5,-558 368.5,-558 362.5,-558 356.5,-552 356.5,-546 356.5,-546 356.5,-534 356.5,-534 356.5,-528 362.5,-522 368.5,-522 368.5,-522 432.5,-522 432.5,-522 438.5,-522 444.5,-528 444.5,-534 444.5,-534 444.5,-546 444.5,-546 444.5,-552 438.5,-558 432.5,-558"/>
+<text text-anchor="middle" x="400.5" y="-536.9" font-family="Arial" font-size="12.00" fill="#17253a">REST client</text>
+</g>
+<!-- starter -->
+<g id="offline-1-node2" class="node">
+<title>starter</title>
+<path fill="#e5eef9" stroke="#34629a" d="M438.5,-471C438.5,-471 362.5,-471 362.5,-471 356.5,-471 350.5,-465 350.5,-459 350.5,-459 350.5,-447 350.5,-447 350.5,-441 356.5,-435 362.5,-435 362.5,-435 438.5,-435 438.5,-435 444.5,-435 450.5,-441 450.5,-447 450.5,-447 450.5,-459 450.5,-459 450.5,-465 444.5,-471 438.5,-471"/>
+<text text-anchor="middle" x="400.5" y="-449.9" font-family="Arial" font-size="12.00" fill="#17253a">StarterService</text>
+</g>
+<!-- client&#45;&gt;starter -->
+<g id="offline-1-edge1" class="edge">
+<title>client&#45;&gt;starter</title>
+<path fill="none" stroke="#64748b" d="M400.5,-521.8C400.5,-509.36 400.5,-492.36 400.5,-478.5"/>
+<polygon fill="#64748b" stroke="#64748b" points="402.95,-478.18 400.5,-471.18 398.05,-478.18 402.95,-478.18"/>
+<text text-anchor="middle" x="434.5" y="-494" font-family="Arial" font-size="10.00" fill="#334155">multipart POST</text>
+</g>
+<!-- zeebe -->
+<g id="offline-1-node3" class="node">
+<title>zeebe</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M334,-384C334,-384 237,-384 237,-384 231,-384 225,-378 225,-372 225,-372 225,-360 225,-360 225,-354 231,-348 237,-348 237,-348 334,-348 334,-348 340,-348 346,-354 346,-360 346,-360 346,-372 346,-372 346,-378 340,-384 334,-384"/>
+<text text-anchor="middle" x="285.5" y="-362.9" font-family="Arial" font-size="12.00" fill="#17253a">Camunda / Zeebe</text>
+</g>
+<!-- starter&#45;&gt;zeebe -->
+<g id="offline-1-edge2" class="edge">
+<title>starter&#45;&gt;zeebe</title>
+<path fill="none" stroke="#64748b" d="M377.23,-434.8C359.15,-421.43 333.97,-402.82 314.56,-388.48"/>
+<polygon fill="#64748b" stroke="#64748b" points="315.82,-386.37 308.74,-384.18 312.91,-390.31 315.82,-386.37"/>
+<text text-anchor="middle" x="382.5" y="-407" font-family="Arial" font-size="10.00" fill="#334155">start + context</text>
+</g>
+<!-- collector -->
+<g id="offline-1-node8" class="node">
+<title>collector</title>
+<path fill="#e5eef9" stroke="#34629a" d="M343.5,-210C343.5,-210 267.5,-210 267.5,-210 261.5,-210 255.5,-204 255.5,-198 255.5,-198 255.5,-186 255.5,-186 255.5,-180 261.5,-174 267.5,-174 267.5,-174 343.5,-174 343.5,-174 349.5,-174 355.5,-180 355.5,-186 355.5,-186 355.5,-198 355.5,-198 355.5,-204 349.5,-210 343.5,-210"/>
+<text text-anchor="middle" x="305.5" y="-188.9" font-family="Arial" font-size="12.00" fill="#17253a">OTel Collector</text>
+</g>
+<!-- starter&#45;&gt;collector -->
+<g id="offline-1-edge10" class="edge">
+<title>starter&#45;&gt;collector</title>
+<path fill="none" stroke="#64748b" d="M410.7,-434.82C434.65,-394.46 492.5,-297 492.5,-297 492.5,-297 492.5,-261 492.5,-261 492.5,-261 414.55,-232.66 359.31,-212.57"/>
+<polygon fill="#64748b" stroke="#64748b" points="360.1,-210.25 352.69,-210.16 358.43,-214.85 360.1,-210.25"/>
+<text text-anchor="middle" x="507" y="-320" font-family="Arial" font-size="10.00" fill="#334155">OTLP/HTTP</text>
+</g>
+<!-- validator -->
+<g id="offline-1-node4" class="node">
+<title>validator</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M125,-297C125,-297 14,-297 14,-297 8,-297 2,-291 2,-285 2,-285 2,-273 2,-273 2,-267 8,-261 14,-261 14,-261 125,-261 125,-261 131,-261 137,-267 137,-273 137,-273 137,-285 137,-285 137,-291 131,-297 125,-297"/>
+<text text-anchor="middle" x="69.5" y="-275.9" font-family="Arial" font-size="12.00" fill="#17253a">DataValidatorWorker</text>
+</g>
+<!-- zeebe&#45;&gt;validator -->
+<g id="offline-1-edge3" class="edge">
+<title>zeebe&#45;&gt;validator</title>
+<path fill="none" stroke="#64748b" d="M224.76,-354.59C160.87,-343.65 69.5,-328 69.5,-328 69.5,-328 69.5,-316.24 69.5,-304.36"/>
+<polygon fill="#64748b" stroke="#64748b" points="71.95,-304.06 69.5,-297.06 67.05,-304.06 71.95,-304.06"/>
+<text text-anchor="middle" x="87" y="-320" font-family="Arial" font-size="10.00" fill="#334155">activate</text>
+</g>
+<!-- transform -->
+<g id="offline-1-node6" class="node">
+<title>transform</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M300.5,-297C300.5,-297 172.5,-297 172.5,-297 166.5,-297 160.5,-291 160.5,-285 160.5,-285 160.5,-273 160.5,-273 160.5,-267 166.5,-261 172.5,-261 172.5,-261 300.5,-261 300.5,-261 306.5,-261 312.5,-267 312.5,-273 312.5,-273 312.5,-285 312.5,-285 312.5,-291 306.5,-297 300.5,-297"/>
+<text text-anchor="middle" x="236.5" y="-275.9" font-family="Arial" font-size="12.00" fill="#17253a">DataTransformerWorker</text>
+</g>
+<!-- zeebe&#45;&gt;transform -->
+<g id="offline-1-edge6" class="edge">
+<title>zeebe&#45;&gt;transform</title>
+<path fill="none" stroke="#64748b" d="M256.21,-347.8C239.76,-338.14 222.5,-328 222.5,-328 222.5,-328 222.5,-317 222.5,-317 222.5,-317 224.75,-311.06 227.44,-303.94"/>
+<polygon fill="#64748b" stroke="#64748b" points="229.81,-304.61 229.99,-297.2 225.22,-302.88 229.81,-304.61"/>
+<text text-anchor="middle" x="240" y="-320" font-family="Arial" font-size="10.00" fill="#334155">activate</text>
+</g>
+<!-- mail -->
+<g id="offline-1-node7" class="node">
+<title>mail</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M469,-297C469,-297 348,-297 348,-297 342,-297 336,-291 336,-285 336,-285 336,-273 336,-273 336,-267 342,-261 348,-261 348,-261 469,-261 469,-261 475,-261 481,-267 481,-273 481,-273 481,-285 481,-285 481,-291 475,-297 469,-297"/>
+<text text-anchor="middle" x="408.5" y="-275.9" font-family="Arial" font-size="12.00" fill="#17253a">MailNotificationWorker</text>
+</g>
+<!-- zeebe&#45;&gt;mail -->
+<g id="offline-1-edge8" class="edge">
+<title>zeebe&#45;&gt;mail</title>
+<path fill="none" stroke="#64748b" d="M309.67,-347.94C329.21,-334.15 353.5,-317 353.5,-317 353.5,-317 364.63,-309.51 376.87,-301.28"/>
+<polygon fill="#64748b" stroke="#64748b" points="378.49,-303.14 382.93,-297.2 375.76,-299.07 378.49,-303.14"/>
+<text text-anchor="middle" x="371" y="-320" font-family="Arial" font-size="10.00" fill="#334155">activate</text>
+</g>
+<!-- validator&#45;&gt;zeebe -->
+<g id="offline-1-edge4" class="edge">
+<title>validator&#45;&gt;zeebe</title>
+<path fill="none" stroke="#64748b" d="M100.06,-297.06C124.78,-310.85 155.5,-328 155.5,-328 155.5,-328 186.78,-336.9 218.65,-345.97"/>
+<polygon fill="#64748b" stroke="#64748b" points="218.04,-348.35 225.45,-347.91 219.38,-343.64 218.04,-348.35"/>
+<text text-anchor="middle" x="186.5" y="-320" font-family="Arial" font-size="10.00" fill="#334155">complete / fail</text>
+</g>
+<!-- dmn -->
+<g id="offline-1-node5" class="node">
+<title>dmn</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M127,-210C127,-210 12,-210 12,-210 6,-210 0,-204 0,-198 0,-198 0,-186 0,-186 0,-180 6,-174 12,-174 12,-174 127,-174 127,-174 133,-174 139,-180 139,-186 139,-186 139,-198 139,-198 139,-204 133,-210 127,-210"/>
+<text text-anchor="middle" x="69.5" y="-188.9" font-family="Arial" font-size="12.00" fill="#17253a">DMN schema registry</text>
+</g>
+<!-- validator&#45;&gt;dmn -->
+<g id="offline-1-edge5" class="edge">
+<title>validator&#45;&gt;dmn</title>
+<path fill="none" stroke="#64748b" d="M69.5,-260.8C69.5,-248.36 69.5,-231.36 69.5,-217.5"/>
+<polygon fill="#64748b" stroke="#64748b" points="71.95,-217.18 69.5,-210.18 67.05,-217.18 71.95,-217.18"/>
+<text text-anchor="middle" x="88" y="-233" font-family="Arial" font-size="10.00" fill="#334155">evaluate</text>
+</g>
+<!-- validator&#45;&gt;collector -->
+<g id="offline-1-edge11" class="edge">
+<title>validator&#45;&gt;collector</title>
+<path fill="none" stroke="#64748b" d="M116.97,-260.9C155.86,-246.89 210.89,-227.07 251.47,-212.46"/>
+<polygon fill="#64748b" stroke="#64748b" points="252.35,-214.75 258.1,-210.07 250.69,-210.14 252.35,-214.75"/>
+</g>
+<!-- transform&#45;&gt;zeebe -->
+<g id="offline-1-edge7" class="edge">
+<title>transform&#45;&gt;zeebe</title>
+<path fill="none" stroke="#64748b" d="M246.73,-297.2C252.47,-306.86 258.5,-317 258.5,-317 258.5,-317 265.49,-329.43 272.36,-341.64"/>
+<polygon fill="#64748b" stroke="#64748b" points="270.34,-343.04 275.9,-347.94 274.61,-340.64 270.34,-343.04"/>
+<text text-anchor="middle" x="284.5" y="-320" font-family="Arial" font-size="10.00" fill="#334155">complete</text>
+</g>
+<!-- transform&#45;&gt;collector -->
+<g id="offline-1-edge12" class="edge">
+<title>transform&#45;&gt;collector</title>
+<path fill="none" stroke="#64748b" d="M250.46,-260.8C260.94,-247.9 275.38,-230.1 286.85,-215.98"/>
+<polygon fill="#64748b" stroke="#64748b" points="289.05,-217.15 291.56,-210.18 285.24,-214.07 289.05,-217.15"/>
+</g>
+<!-- mail&#45;&gt;zeebe -->
+<g id="offline-1-edge9" class="edge">
+<title>mail&#45;&gt;zeebe</title>
+<path fill="none" stroke="#64748b" d="M401.75,-297.06C396.29,-310.85 389.5,-328 389.5,-328 389.5,-328 365.31,-336.61 340.26,-345.52"/>
+<polygon fill="#64748b" stroke="#64748b" points="339.32,-343.25 333.54,-347.91 340.96,-347.87 339.32,-343.25"/>
+<text text-anchor="middle" x="414.5" y="-320" font-family="Arial" font-size="10.00" fill="#334155">complete</text>
+</g>
+<!-- mail&#45;&gt;collector -->
+<g id="offline-1-edge13" class="edge">
+<title>mail&#45;&gt;collector</title>
+<path fill="none" stroke="#64748b" d="M387.66,-260.8C371.6,-247.55 349.3,-229.14 331.98,-214.85"/>
+<polygon fill="#64748b" stroke="#64748b" points="333.27,-212.74 326.31,-210.18 330.15,-216.52 333.27,-212.74"/>
+</g>
+<!-- jaeger -->
+<g id="offline-1-node9" class="node">
+<title>jaeger</title>
+<path fill="#e5eef9" stroke="#34629a" d="M324,-123C324,-123 287,-123 287,-123 281,-123 275,-117 275,-111 275,-111 275,-99 275,-99 275,-93 281,-87 287,-87 287,-87 324,-87 324,-87 330,-87 336,-93 336,-99 336,-99 336,-111 336,-111 336,-117 330,-123 324,-123"/>
+<text text-anchor="middle" x="305.5" y="-101.9" font-family="Arial" font-size="12.00" fill="#17253a">Jaeger</text>
+</g>
+<!-- collector&#45;&gt;jaeger -->
+<g id="offline-1-edge14" class="edge">
+<title>collector&#45;&gt;jaeger</title>
+<path fill="none" stroke="#64748b" d="M305.5,-173.8C305.5,-161.36 305.5,-144.36 305.5,-130.5"/>
+<polygon fill="#64748b" stroke="#64748b" points="307.95,-130.18 305.5,-123.18 303.05,-130.18 307.95,-130.18"/>
+<text text-anchor="middle" x="333.5" y="-146" font-family="Arial" font-size="10.00" fill="#334155">OTLP/gRPC</text>
+</g>
+<!-- es -->
+<g id="offline-1-node10" class="node">
+<title>es</title>
+<path fill="#e5eef9" stroke="#34629a" d="M342,-36C342,-36 269,-36 269,-36 263,-36 257,-30 257,-24 257,-24 257,-12 257,-12 257,-6 263,0 269,0 269,0 342,0 342,0 348,0 354,-6 354,-12 354,-12 354,-24 354,-24 354,-30 348,-36 342,-36"/>
+<text text-anchor="middle" x="305.5" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">Elasticsearch</text>
+</g>
+<!-- jaeger&#45;&gt;es -->
+<g id="offline-1-edge15" class="edge">
+<title>jaeger&#45;&gt;es</title>
+<path fill="none" stroke="#64748b" d="M305.5,-86.8C305.5,-74.36 305.5,-57.36 305.5,-43.5"/>
+<polygon fill="#64748b" stroke="#64748b" points="307.95,-43.18 305.5,-36.18 303.05,-43.18 307.95,-43.18"/>
+<text text-anchor="middle" x="331.5" y="-59" font-family="Arial" font-size="10.00" fill="#334155">store spans</text>
+</g>
+</g>
+</svg>
+</div><figcaption>Solid arrows indicate requests, job activation/completion or telemetry export. Camunda owns execution order; the applications export independently.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  client[&quot;REST client&quot;]
+  style client fill:#F3F5F8,stroke:#64748B,color:#17253A
+  starter[&quot;StarterService&quot;]
+  style starter fill:#E5EEF9,stroke:#34629A,color:#17253A
+  zeebe[&quot;Camunda / Zeebe&quot;]
+  style zeebe fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  validator[&quot;DataValidatorWorker&quot;]
+  style validator fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  dmn[&quot;DMN schema registry&quot;]
+  style dmn fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  transform[&quot;DataTransformerWorker&quot;]
+  style transform fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  mail[&quot;MailNotificationWorker&quot;]
+  style mail fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  collector[&quot;OTel Collector&quot;]
+  style collector fill:#E5EEF9,stroke:#34629A,color:#17253A
+  jaeger[&quot;Jaeger&quot;]
+  style jaeger fill:#E5EEF9,stroke:#34629A,color:#17253A
+  es[&quot;Elasticsearch&quot;]
+  style es fill:#E5EEF9,stroke:#34629A,color:#17253A
+  client --&gt;|&quot;multipart POST&quot;| starter
+  starter --&gt;|&quot;start + context&quot;| zeebe
+  zeebe --&gt;|&quot;activate&quot;| validator
+  validator --&gt;|&quot;complete / fail&quot;| zeebe
+  validator --&gt;|&quot;evaluate&quot;| dmn
+  zeebe --&gt;|&quot;activate&quot;| transform
+  transform --&gt;|&quot;complete&quot;| zeebe
+  zeebe --&gt;|&quot;activate&quot;| mail
+  mail --&gt;|&quot;complete&quot;| zeebe
+  starter --&gt;|&quot;OTLP/HTTP&quot;| collector
+  validator --&gt; collector
+  transform --&gt; collector
+  mail --&gt; collector
+  collector --&gt;|&quot;OTLP/gRPC&quot;| jaeger
+  jaeger --&gt;|&quot;store spans&quot;| es</pre></details></figure>
+<h3>Common library structure</h3><pre>common-library
+  com.yogish.camunda.common
+  ├── config
+  │   ├── CamundaConfiguration
+  │   └── OpenTelemetryConfiguration
+  ├── tracing
+  │   └── WorkflowTracing
+  ├── worker
+  │   └── AbstractJobHandler
+  └── exception
+      └── NonRetryableJobException</pre>
+<p>Shared Spring beans provide per-application SDK lifecycle, service identity and OTLP/HTTP exporter. Each worker registers its configured job type, implements doWork(), and closes its registration when the application shuts down. Gradle versions and common dependencies are centralized. Configuration uses YAML and the local profile; Java uses explicit types and Lombok SLF4J.</p><p><strong>Telemetry flow:</strong> OTLP/HTTP to Collector; Collector sends spans to Jaeger over gRPC and to debug. Jaeger writes to Elasticsearch. Logs and metrics are debug-only in the checked-in collector configuration; applications currently export traces only.</p></section>
+<section id="trace"><h2>Trace propagation <span class="tag implemented">Implemented</span></h2><ol><li>WorkflowTraceFilter extracts valid W3C incoming headers or starts a fresh trace and returns X-Trace-Id.</li><li>CamundaInstanceService starts a client span and injects its serialized context under workflowContext.traceContext before the instance-creation command.</li><li>Each worker extracts this carrier using Context.root(), starts its own consumer span, makes it current in a scoped block and closes the scope/span even on failure.</li><li>SDK batches span exports asynchronously. Missing or invalid carrier starts an independent trace, avoiding accidental thread-context leakage.</li></ol><figure><div class="figure-head"><h3>Trace tree (not BPMN order)</h3><span class="figure-num">Diagram 02</span></div><div class="diagram" id="diagram-2"><svg role="img" aria-label="Trace tree (not BPMN order)" width="670pt" height="305pt"
+ viewBox="0.00 0.00 670.30 304.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-2-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 290.4)">
+<!-- http -->
+<g id="offline-2-node1" class="node">
+<title>http</title>
+<path fill="#e5eef9" stroke="#34629a" d="M375.5,-276C375.5,-276 314.5,-276 314.5,-276 308.5,-276 302.5,-270 302.5,-264 302.5,-264 302.5,-248 302.5,-248 302.5,-242 308.5,-236 314.5,-236 314.5,-236 375.5,-236 375.5,-236 381.5,-236 387.5,-242 387.5,-248 387.5,-248 387.5,-264 387.5,-264 387.5,-270 381.5,-276 375.5,-276"/>
+<text text-anchor="middle" x="345" y="-259.4" font-family="Arial" font-size="12.00" fill="#17253a">POST /start</text>
+<text text-anchor="middle" x="345" y="-246.4" font-family="Arial" font-size="12.00" fill="#17253a">SERVER</text>
+</g>
+<!-- start -->
+<g id="offline-2-node2" class="node">
+<title>start</title>
+<path fill="#e5eef9" stroke="#34629a" d="M407.5,-196C407.5,-196 282.5,-196 282.5,-196 276.5,-196 270.5,-190 270.5,-184 270.5,-184 270.5,-168 270.5,-168 270.5,-162 276.5,-156 282.5,-156 282.5,-156 407.5,-156 407.5,-156 413.5,-156 419.5,-162 419.5,-168 419.5,-168 419.5,-184 419.5,-184 419.5,-190 413.5,-196 407.5,-196"/>
+<text text-anchor="middle" x="345" y="-179.4" font-family="Arial" font-size="12.00" fill="#17253a">camunda.workflow.start</text>
+<text text-anchor="middle" x="345" y="-166.4" font-family="Arial" font-size="12.00" fill="#17253a">CLIENT</text>
+</g>
+<!-- http&#45;&gt;start -->
+<g id="offline-2-edge1" class="edge">
+<title>http&#45;&gt;start</title>
+<path fill="none" stroke="#64748b" d="M345,-235.72C345,-225.9 345,-213.81 345,-203.16"/>
+<polygon fill="#64748b" stroke="#64748b" points="347.45,-203.06 345,-196.06 342.55,-203.06 347.45,-203.06"/>
+</g>
+<!-- val -->
+<g id="offline-2-node3" class="node">
+<title>val</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M217.5,-116C217.5,-116 72.5,-116 72.5,-116 66.5,-116 60.5,-110 60.5,-104 60.5,-104 60.5,-88 60.5,-88 60.5,-82 66.5,-76 72.5,-76 72.5,-76 217.5,-76 217.5,-76 223.5,-76 229.5,-82 229.5,-88 229.5,-88 229.5,-104 229.5,-104 229.5,-110 223.5,-116 217.5,-116"/>
+<text text-anchor="middle" x="145" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">camunda.job.data&#45;validator</text>
+<text text-anchor="middle" x="145" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">CONSUMER</text>
+</g>
+<!-- start&#45;&gt;val -->
+<g id="offline-2-edge2" class="edge">
+<title>start&#45;&gt;val</title>
+<path fill="none" stroke="#64748b" d="M296.07,-155.92C267.15,-144.64 230.44,-130.32 200.45,-118.63"/>
+<polygon fill="#64748b" stroke="#64748b" points="201.18,-116.28 193.77,-116.02 199.4,-120.85 201.18,-116.28"/>
+</g>
+<!-- trans -->
+<g id="offline-2-node6" class="node">
+<title>trans</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M425,-116C425,-116 265,-116 265,-116 259,-116 253,-110 253,-104 253,-104 253,-88 253,-88 253,-82 259,-76 265,-76 265,-76 425,-76 425,-76 431,-76 437,-82 437,-88 437,-88 437,-104 437,-104 437,-110 431,-116 425,-116"/>
+<text text-anchor="middle" x="345" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">camunda.job.data&#45;transformer</text>
+<text text-anchor="middle" x="345" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">CONSUMER</text>
+</g>
+<!-- start&#45;&gt;trans -->
+<g id="offline-2-edge3" class="edge">
+<title>start&#45;&gt;trans</title>
+<path fill="none" stroke="#64748b" d="M345,-155.72C345,-145.9 345,-133.81 345,-123.16"/>
+<polygon fill="#64748b" stroke="#64748b" points="347.45,-123.06 345,-116.06 342.55,-123.06 347.45,-123.06"/>
+</g>
+<!-- mail -->
+<g id="offline-2-node7" class="node">
+<title>mail</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M629.5,-116C629.5,-116 472.5,-116 472.5,-116 466.5,-116 460.5,-110 460.5,-104 460.5,-104 460.5,-88 460.5,-88 460.5,-82 466.5,-76 472.5,-76 472.5,-76 629.5,-76 629.5,-76 635.5,-76 641.5,-82 641.5,-88 641.5,-88 641.5,-104 641.5,-104 641.5,-110 635.5,-116 629.5,-116"/>
+<text text-anchor="middle" x="551" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">camunda.job.mail&#45;notification</text>
+<text text-anchor="middle" x="551" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">CONSUMER</text>
+</g>
+<!-- start&#45;&gt;mail -->
+<g id="offline-2-edge4" class="edge">
+<title>start&#45;&gt;mail</title>
+<path fill="none" stroke="#64748b" d="M395.39,-155.92C425.18,-144.64 463,-130.32 493.89,-118.63"/>
+<polygon fill="#64748b" stroke="#64748b" points="495.09,-120.79 500.77,-116.02 493.36,-116.21 495.09,-120.79"/>
+</g>
+<!-- lookup -->
+<g id="offline-2-node4" class="node">
+<title>lookup</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M120,-36C120,-36 12,-36 12,-36 6,-36 0,-30 0,-24 0,-24 0,-12 0,-12 0,-6 6,0 12,0 12,0 120,0 120,0 126,0 132,-6 132,-12 132,-12 132,-24 132,-24 132,-30 126,-36 120,-36"/>
+<text text-anchor="middle" x="66" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">dmn.schema.lookup</text>
+</g>
+<!-- val&#45;&gt;lookup -->
+<g id="offline-2-edge5" class="edge">
+<title>val&#45;&gt;lookup</title>
+<path fill="none" stroke="#64748b" d="M125.06,-75.82C114.05,-65.22 100.31,-52.01 88.86,-40.99"/>
+<polygon fill="#64748b" stroke="#64748b" points="90.52,-39.18 83.77,-36.1 87.12,-42.72 90.52,-39.18"/>
+</g>
+<!-- schema -->
+<g id="offline-2-node5" class="node">
+<title>schema</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M280.5,-36C280.5,-36 167.5,-36 167.5,-36 161.5,-36 155.5,-30 155.5,-24 155.5,-24 155.5,-12 155.5,-12 155.5,-6 161.5,0 167.5,0 167.5,0 280.5,0 280.5,0 286.5,0 292.5,-6 292.5,-12 292.5,-12 292.5,-24 292.5,-24 292.5,-30 286.5,-36 280.5,-36"/>
+<text text-anchor="middle" x="224" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">json.schema.validate</text>
+</g>
+<!-- val&#45;&gt;schema -->
+<g id="offline-2-edge6" class="edge">
+<title>val&#45;&gt;schema</title>
+<path fill="none" stroke="#64748b" d="M164.94,-75.82C175.95,-65.22 189.69,-52.01 201.14,-40.99"/>
+<polygon fill="#64748b" stroke="#64748b" points="202.88,-42.72 206.23,-36.1 199.48,-39.18 202.88,-42.72"/>
+</g>
+</g>
+</svg>
+</div><figcaption>Every job attempt has its own span ID and the original trace ID. The persisted parent can end before any worker starts.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  http[&quot;POST /start&lt;br/&gt;SERVER&quot;]
+  style http fill:#E5EEF9,stroke:#34629A,color:#17253A
+  start[&quot;camunda.workflow.start&lt;br/&gt;CLIENT&quot;]
+  style start fill:#E5EEF9,stroke:#34629A,color:#17253A
+  val[&quot;camunda.job.data-validator&lt;br/&gt;CONSUMER&quot;]
+  style val fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  lookup[&quot;dmn.schema.lookup&quot;]
+  style lookup fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  schema[&quot;json.schema.validate&quot;]
+  style schema fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  trans[&quot;camunda.job.data-transformer&lt;br/&gt;CONSUMER&quot;]
+  style trans fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  mail[&quot;camunda.job.mail-notification&lt;br/&gt;CONSUMER&quot;]
+  style mail fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  http --&gt; start
+  start --&gt; val
+  start --&gt; trans
+  start --&gt; mail
+  val --&gt; lookup
+  val --&gt; schema</pre></details></figure>
+<h3>Why not pass only a trace ID?</h3><p>Trace IDs correlate spans, but the parent span ID and sampling flags are needed to reconstruct valid W3C trace context. Tracestate is included when available. SDKs create IDs rather than a custom generator.</p><h3>Why a stable parent?</h3><p>Workers cannot anticipate the next task; the engine owns the BPMN graph, including branches. A stable start-span parent avoids writing trace context after every job. Trade-off: siblings show shared lineage rather than the exact BPMN topology. Use instance/job/element keys and Operate for detailed workflow correlation. Long-running workflows may eventually need segment traces and links.</p></section>
+<section id="validation"><h2>Validation and worker lifecycle <span class="tag implemented">Implemented</span></h2><p>The validator looks up client code and schema ID in the payment-schema-registry DMN, reads schema type and schema, selects JSON Schema validation through the factory, and validates the incoming JSON. Permanent invalid data is not retried; transient failure preserves the existing retry policy. DMN lookup and schema validation have their own child spans.</p><figure><div class="figure-head"><h3>Job handling and failures — implemented</h3><span class="figure-num">Diagram 03</span></div><div class="diagram" id="diagram-3"><svg role="img" aria-label="Job handling and failures — implemented" width="453pt" height="464pt"
+ viewBox="0.00 0.00 453.30 463.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-3-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 449.4)">
+<!-- job -->
+<g id="offline-3-node1" class="node">
+<title>job</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M222,-435C222,-435 152,-435 152,-435 146,-435 140,-429 140,-423 140,-423 140,-411 140,-411 140,-405 146,-399 152,-399 152,-399 222,-399 222,-399 228,-399 234,-405 234,-411 234,-411 234,-423 234,-423 234,-429 228,-435 222,-435"/>
+<text text-anchor="middle" x="187" y="-413.9" font-family="Arial" font-size="12.00" fill="#17253a">Activated job</text>
+</g>
+<!-- restore -->
+<g id="offline-3-node2" class="node">
+<title>restore</title>
+<path fill="#e5eef9" stroke="#34629a" d="M256.5,-358C256.5,-358 117.5,-358 117.5,-358 111.5,-358 105.5,-352 105.5,-346 105.5,-346 105.5,-334 105.5,-334 105.5,-328 111.5,-322 117.5,-322 117.5,-322 256.5,-322 256.5,-322 262.5,-322 268.5,-328 268.5,-334 268.5,-334 268.5,-346 268.5,-346 268.5,-352 262.5,-358 256.5,-358"/>
+<text text-anchor="middle" x="187" y="-336.9" font-family="Arial" font-size="12.00" fill="#17253a">Extract context / start span</text>
+</g>
+<!-- job&#45;&gt;restore -->
+<g id="offline-3-edge1" class="edge">
+<title>job&#45;&gt;restore</title>
+<path fill="none" stroke="#64748b" d="M187,-398.98C187,-389.08 187,-376.43 187,-365.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="189.45,-365.21 187,-358.21 184.55,-365.21 189.45,-365.21"/>
+</g>
+<!-- work -->
+<g id="offline-3-node3" class="node">
+<title>work</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M211.5,-281C211.5,-281 162.5,-281 162.5,-281 156.5,-281 150.5,-275 150.5,-269 150.5,-269 150.5,-257 150.5,-257 150.5,-251 156.5,-245 162.5,-245 162.5,-245 211.5,-245 211.5,-245 217.5,-245 223.5,-251 223.5,-257 223.5,-257 223.5,-269 223.5,-269 223.5,-275 217.5,-281 211.5,-281"/>
+<text text-anchor="middle" x="187" y="-259.9" font-family="Arial" font-size="12.00" fill="#17253a">doWork()</text>
+</g>
+<!-- restore&#45;&gt;work -->
+<g id="offline-3-edge2" class="edge">
+<title>restore&#45;&gt;work</title>
+<path fill="none" stroke="#64748b" d="M187,-321.98C187,-312.08 187,-299.43 187,-288.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="189.45,-288.21 187,-281.21 184.55,-288.21 189.45,-288.21"/>
+</g>
+<!-- decision -->
+<g id="offline-3-node4" class="node">
+<title>decision</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M208,-204C208,-204 166,-204 166,-204 160,-204 154,-198 154,-192 154,-192 154,-180 154,-180 154,-174 160,-168 166,-168 166,-168 208,-168 208,-168 214,-168 220,-174 220,-180 220,-180 220,-192 220,-192 220,-198 214,-204 208,-204"/>
+<text text-anchor="middle" x="187" y="-182.9" font-family="Arial" font-size="12.00" fill="#17253a">Result?</text>
+</g>
+<!-- work&#45;&gt;decision -->
+<g id="offline-3-edge3" class="edge">
+<title>work&#45;&gt;decision</title>
+<path fill="none" stroke="#64748b" d="M187,-244.98C187,-235.08 187,-222.43 187,-211.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="189.45,-211.21 187,-204.21 184.55,-211.21 189.45,-211.21"/>
+</g>
+<!-- complete -->
+<g id="offline-3-node5" class="node">
+<title>complete</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M84,-115C84,-115 12,-115 12,-115 6,-115 0,-109 0,-103 0,-103 0,-91 0,-91 0,-85 6,-79 12,-79 12,-79 84,-79 84,-79 90,-79 96,-85 96,-91 96,-91 96,-103 96,-103 96,-109 90,-115 84,-115"/>
+<text text-anchor="middle" x="48" y="-93.9" font-family="Arial" font-size="12.00" fill="#17253a">Complete job</text>
+</g>
+<!-- decision&#45;&gt;complete -->
+<g id="offline-3-edge4" class="edge">
+<title>decision&#45;&gt;complete</title>
+<path fill="none" stroke="#64748b" d="M159.54,-167.81C137.17,-153.81 105.49,-133.98 81.61,-119.04"/>
+<polygon fill="#64748b" stroke="#64748b" points="82.64,-116.79 75.4,-115.15 80.04,-120.94 82.64,-116.79"/>
+<text text-anchor="middle" x="144.5" y="-140" font-family="Arial" font-size="10.00" fill="#334155">success</text>
+</g>
+<!-- permanent -->
+<g id="offline-3-node6" class="node">
+<title>permanent</title>
+<path fill="#fce8e6" stroke="#a7443c" d="M242.5,-117C242.5,-117 131.5,-117 131.5,-117 125.5,-117 119.5,-111 119.5,-105 119.5,-105 119.5,-89 119.5,-89 119.5,-83 125.5,-77 131.5,-77 131.5,-77 242.5,-77 242.5,-77 248.5,-77 254.5,-83 254.5,-89 254.5,-89 254.5,-105 254.5,-105 254.5,-111 248.5,-117 242.5,-117"/>
+<text text-anchor="middle" x="187" y="-100.4" font-family="Arial" font-size="12.00" fill="#17253a">Permanent failure</text>
+<text text-anchor="middle" x="187" y="-87.4" font-family="Arial" font-size="12.00" fill="#17253a">zero retries / incident</text>
+</g>
+<!-- decision&#45;&gt;permanent -->
+<g id="offline-3-edge5" class="edge">
+<title>decision&#45;&gt;permanent</title>
+<path fill="none" stroke="#64748b" d="M187,-167.81C187,-155.41 187,-138.45 187,-124.35"/>
+<polygon fill="#64748b" stroke="#64748b" points="189.45,-124.27 187,-117.27 184.55,-124.27 189.45,-124.27"/>
+<text text-anchor="middle" x="214" y="-140" font-family="Arial" font-size="10.00" fill="#334155">nonretryable</text>
+</g>
+<!-- transient -->
+<g id="offline-3-node7" class="node">
+<title>transient</title>
+<path fill="#fce8e6" stroke="#a7443c" d="M412.5,-117C412.5,-117 289.5,-117 289.5,-117 283.5,-117 277.5,-111 277.5,-105 277.5,-105 277.5,-89 277.5,-89 277.5,-83 283.5,-77 289.5,-77 289.5,-77 412.5,-77 412.5,-77 418.5,-77 424.5,-83 424.5,-89 424.5,-89 424.5,-105 424.5,-105 424.5,-111 418.5,-117 412.5,-117"/>
+<text text-anchor="middle" x="351" y="-100.4" font-family="Arial" font-size="12.00" fill="#17253a">Transient failure</text>
+<text text-anchor="middle" x="351" y="-87.4" font-family="Arial" font-size="12.00" fill="#17253a">decrement retry budget</text>
+</g>
+<!-- decision&#45;&gt;transient -->
+<g id="offline-3-edge6" class="edge">
+<title>decision&#45;&gt;transient</title>
+<path fill="none" stroke="#64748b" d="M219.4,-167.81C244.9,-154.29 280.63,-135.33 308.44,-120.58"/>
+<polygon fill="#64748b" stroke="#64748b" points="309.92,-122.56 314.96,-117.12 307.63,-118.23 309.92,-122.56"/>
+<text text-anchor="middle" x="294.5" y="-140" font-family="Arial" font-size="10.00" fill="#334155">exception</text>
+</g>
+<!-- end -->
+<g id="offline-3-node8" class="node">
+<title>end</title>
+<path fill="#e5eef9" stroke="#34629a" d="M250,-36C250,-36 124,-36 124,-36 118,-36 112,-30 112,-24 112,-24 112,-12 112,-12 112,-6 118,0 124,0 124,0 250,0 250,0 256,0 262,-6 262,-12 262,-12 262,-24 262,-24 262,-30 256,-36 250,-36"/>
+<text text-anchor="middle" x="187" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">Close scope / end span</text>
+</g>
+<!-- complete&#45;&gt;end -->
+<g id="offline-3-edge7" class="edge">
+<title>complete&#45;&gt;end</title>
+<path fill="none" stroke="#64748b" d="M78.85,-78.91C99.81,-67.3 127.66,-51.87 149.85,-39.58"/>
+<polygon fill="#64748b" stroke="#64748b" points="151.3,-41.58 156.24,-36.04 148.93,-37.29 151.3,-41.58"/>
+</g>
+<!-- permanent&#45;&gt;end -->
+<g id="offline-3-edge8" class="edge">
+<title>permanent&#45;&gt;end</title>
+<path fill="none" stroke="#64748b" d="M187,-76.97C187,-66.83 187,-54.26 187,-43.42"/>
+<polygon fill="#64748b" stroke="#64748b" points="189.45,-43.24 187,-36.24 184.55,-43.24 189.45,-43.24"/>
+</g>
+<!-- transient&#45;&gt;end -->
+<g id="offline-3-edge9" class="edge">
+<title>transient&#45;&gt;end</title>
+<path fill="none" stroke="#64748b" d="M310.46,-76.97C285.99,-65.48 254.84,-50.85 229.95,-39.17"/>
+<polygon fill="#64748b" stroke="#64748b" points="230.82,-36.87 223.44,-36.11 228.73,-41.3 230.82,-36.87"/>
+</g>
+</g>
+</svg>
+</div><figcaption>The shared handler records failures, issues the appropriate Zeebe command, and ends the span in finally. A command failure is also traced.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  job[&quot;Activated job&quot;]
+  style job fill:#F3F5F8,stroke:#64748B,color:#17253A
+  restore[&quot;Extract context / start span&quot;]
+  style restore fill:#E5EEF9,stroke:#34629A,color:#17253A
+  work[&quot;doWork()&quot;]
+  style work fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  decision[&quot;Result?&quot;]
+  style decision fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  complete[&quot;Complete job&quot;]
+  style complete fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  permanent[&quot;Permanent failure&lt;br/&gt;zero retries / incident&quot;]
+  style permanent fill:#FCE8E6,stroke:#A7443C,color:#17253A
+  transient[&quot;Transient failure&lt;br/&gt;decrement retry budget&quot;]
+  style transient fill:#FCE8E6,stroke:#A7443C,color:#17253A
+  end[&quot;Close scope / end span&quot;]
+  style end fill:#E5EEF9,stroke:#34629A,color:#17253A
+  job --&gt; restore
+  restore --&gt; work
+  work --&gt; decision
+  decision --&gt;|&quot;success&quot;| complete
+  decision --&gt;|&quot;nonretryable&quot;| permanent
+  decision --&gt;|&quot;exception&quot;| transient
+  complete --&gt; end
+  permanent --&gt; end
+  transient --&gt; end</pre></details></figure>
+<p>Current doWork() returns a map whose keys become completion variables. The handler rejects a direct output that would replace workflowContext. Arbitrary BPMN mappings or operator edits are outside this guard.</p></section>
+<section id="contract"><h2>Proposed process variable contract <span class="tag proposed">Not implemented</span></h2><p>Separate original business input, system context, per-task output and event input. Keep payload as the existing JSON string for the first migration; changing it to a JSON object is an independent API decision.</p><figure><div class="figure-head"><h3>Proposed process variable ownership</h3><span class="figure-num">Diagram 04</span></div><div class="diagram" id="diagram-4"><svg role="img" aria-label="Proposed process variable ownership" width="707pt" height="221pt"
+ viewBox="0.00 0.00 706.80 220.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-4-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 206.4)">
+<!-- root -->
+<g id="offline-4-node1" class="node">
+<title>root</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M384,-192C384,-192 292,-192 292,-192 286,-192 280,-186 280,-180 280,-180 280,-168 280,-168 280,-162 286,-156 292,-156 292,-156 384,-156 384,-156 390,-156 396,-162 396,-168 396,-168 396,-180 396,-180 396,-186 390,-192 384,-192"/>
+<text text-anchor="middle" x="338" y="-170.9" font-family="Arial" font-size="12.00" fill="#17253a">Process instance</text>
+</g>
+<!-- ctx -->
+<g id="offline-4-node2" class="node">
+<title>ctx</title>
+<path fill="#e5eef9" stroke="#34629a" d="M110,-116C110,-116 12,-116 12,-116 6,-116 0,-110 0,-104 0,-104 0,-88 0,-88 0,-82 6,-76 12,-76 12,-76 110,-76 110,-76 116,-76 122,-82 122,-88 122,-88 122,-104 122,-104 122,-110 116,-116 110,-116"/>
+<text text-anchor="middle" x="61" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">workflowContext</text>
+<text text-anchor="middle" x="61" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">W3C trace context</text>
+</g>
+<!-- root&#45;&gt;ctx -->
+<g id="offline-4-edge1" class="edge">
+<title>root&#45;&gt;ctx</title>
+<path fill="none" stroke="#64748b" d="M279.93,-157.07C236.02,-145.02 175.6,-128.44 129.36,-115.76"/>
+<polygon fill="#64748b" stroke="#64748b" points="129.75,-113.32 122.35,-113.83 128.46,-118.05 129.75,-113.32"/>
+</g>
+<!-- biz -->
+<g id="offline-4-node3" class="node">
+<title>biz</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M328.5,-116C328.5,-116 157.5,-116 157.5,-116 151.5,-116 145.5,-110 145.5,-104 145.5,-104 145.5,-88 145.5,-88 145.5,-82 151.5,-76 157.5,-76 157.5,-76 328.5,-76 328.5,-76 334.5,-76 340.5,-82 340.5,-88 340.5,-88 340.5,-104 340.5,-104 340.5,-110 334.5,-116 328.5,-116"/>
+<text text-anchor="middle" x="243" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">businessData</text>
+<text text-anchor="middle" x="243" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">clientCode / schemaId / payload</text>
+</g>
+<!-- root&#45;&gt;biz -->
+<g id="offline-4-edge2" class="edge">
+<title>root&#45;&gt;biz</title>
+<path fill="none" stroke="#64748b" d="M316.44,-155.75C303.39,-145.32 286.58,-131.86 272.33,-120.46"/>
+<polygon fill="#64748b" stroke="#64748b" points="273.8,-118.5 266.81,-116.04 270.74,-122.33 273.8,-118.5"/>
+</g>
+<!-- workers -->
+<g id="offline-4-node4" class="node">
+<title>workers</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M492.5,-116C492.5,-116 375.5,-116 375.5,-116 369.5,-116 363.5,-110 363.5,-104 363.5,-104 363.5,-88 363.5,-88 363.5,-82 369.5,-76 375.5,-76 375.5,-76 492.5,-76 492.5,-76 498.5,-76 504.5,-82 504.5,-88 504.5,-88 504.5,-104 504.5,-104 504.5,-110 498.5,-116 492.5,-116"/>
+<text text-anchor="middle" x="434" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">workerData</text>
+<text text-anchor="middle" x="434" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">Named worker results</text>
+</g>
+<!-- root&#45;&gt;workers -->
+<g id="offline-4-edge3" class="edge">
+<title>root&#45;&gt;workers</title>
+<path fill="none" stroke="#64748b" d="M359.78,-155.75C372.97,-145.32 389.96,-131.86 404.36,-120.46"/>
+<polygon fill="#64748b" stroke="#64748b" points="405.98,-122.31 409.94,-116.04 402.93,-118.47 405.98,-122.31"/>
+</g>
+<!-- events -->
+<g id="offline-4-node5" class="node">
+<title>events</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M666,-116C666,-116 540,-116 540,-116 534,-116 528,-110 528,-104 528,-104 528,-88 528,-88 528,-82 534,-76 540,-76 540,-76 666,-76 666,-76 672,-76 678,-82 678,-88 678,-88 678,-104 678,-104 678,-110 672,-116 666,-116"/>
+<text text-anchor="middle" x="603" y="-99.4" font-family="Arial" font-size="12.00" fill="#17253a">eventData</text>
+<text text-anchor="middle" x="603" y="-86.4" font-family="Arial" font-size="12.00" fill="#17253a">Future catch&#45;event data</text>
+</g>
+<!-- root&#45;&gt;events -->
+<g id="offline-4-edge4" class="edge">
+<title>root&#45;&gt;events</title>
+<path fill="none" stroke="#64748b" d="M396.16,-156.32C435.41,-145.06 487.54,-130.11 529.64,-118.04"/>
+<polygon fill="#64748b" stroke="#64748b" points="530.52,-120.33 536.58,-116.05 529.17,-115.62 530.52,-120.33"/>
+</g>
+<!-- val -->
+<g id="offline-4-node6" class="node">
+<title>val</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M349,-36C349,-36 297,-36 297,-36 291,-36 285,-30 285,-24 285,-24 285,-12 285,-12 285,-6 291,0 297,0 297,0 349,0 349,0 355,0 361,-6 361,-12 361,-12 361,-24 361,-24 361,-30 355,-36 349,-36"/>
+<text text-anchor="middle" x="323" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">validation</text>
+</g>
+<!-- workers&#45;&gt;val -->
+<g id="offline-4-edge5" class="edge">
+<title>workers&#45;&gt;val</title>
+<path fill="none" stroke="#64748b" d="M405.99,-75.82C390.09,-64.93 370.16,-51.29 353.82,-40.1"/>
+<polygon fill="#64748b" stroke="#64748b" points="355.13,-38.03 347.97,-36.1 352.36,-42.07 355.13,-38.03"/>
+</g>
+<!-- tr -->
+<g id="offline-4-node7" class="node">
+<title>tr</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M472,-36C472,-36 396,-36 396,-36 390,-36 384,-30 384,-24 384,-24 384,-12 384,-12 384,-6 390,0 396,0 396,0 472,0 472,0 478,0 484,-6 484,-12 484,-12 484,-24 484,-24 484,-30 478,-36 472,-36"/>
+<text text-anchor="middle" x="434" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">transformation</text>
+</g>
+<!-- workers&#45;&gt;tr -->
+<g id="offline-4-edge6" class="edge">
+<title>workers&#45;&gt;tr</title>
+<path fill="none" stroke="#64748b" d="M434,-75.82C434,-65.99 434,-53.9 434,-43.4"/>
+<polygon fill="#64748b" stroke="#64748b" points="436.45,-43.1 434,-36.1 431.55,-43.1 436.45,-43.1"/>
+</g>
+<!-- mail -->
+<g id="offline-4-node8" class="node">
+<title>mail</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M577,-36C577,-36 519,-36 519,-36 513,-36 507,-30 507,-24 507,-24 507,-12 507,-12 507,-6 513,0 519,0 519,0 577,0 577,0 583,0 589,-6 589,-12 589,-12 589,-24 589,-24 589,-30 583,-36 577,-36"/>
+<text text-anchor="middle" x="548" y="-14.9" font-family="Arial" font-size="12.00" fill="#17253a">notification</text>
+</g>
+<!-- workers&#45;&gt;mail -->
+<g id="offline-4-edge7" class="edge">
+<title>workers&#45;&gt;mail</title>
+<path fill="none" stroke="#64748b" d="M462.77,-75.82C479.1,-64.93 499.57,-51.29 516.35,-40.1"/>
+<polygon fill="#64748b" stroke="#64748b" points="517.89,-42.02 522.35,-36.1 515.17,-37.94 517.89,-42.02"/>
+</g>
+</g>
+</svg>
+</div><figcaption>The start request initializes the business input and context. Worker results and future message input have independent namespaces.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  root[&quot;Process instance&quot;]
+  style root fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  ctx[&quot;workflowContext&lt;br/&gt;W3C trace context&quot;]
+  style ctx fill:#E5EEF9,stroke:#34629A,color:#17253A
+  biz[&quot;businessData&lt;br/&gt;clientCode / schemaId / payload&quot;]
+  style biz fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  workers[&quot;workerData&lt;br/&gt;Named worker results&quot;]
+  style workers fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  events[&quot;eventData&lt;br/&gt;Future catch-event data&quot;]
+  style events fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  val[&quot;validation&quot;]
+  style val fill:#F3F5F8,stroke:#64748B,color:#17253A
+  tr[&quot;transformation&quot;]
+  style tr fill:#F3F5F8,stroke:#64748B,color:#17253A
+  mail[&quot;notification&quot;]
+  style mail fill:#F3F5F8,stroke:#64748B,color:#17253A
+  root --&gt; ctx
+  root --&gt; biz
+  root --&gt; workers
+  root --&gt; events
+  workers --&gt; val
+  workers --&gt; tr
+  workers --&gt; mail</pre></details></figure>
+<h3>Current instance start</h3><pre class="example">{
+  &quot;clientCode&quot;: &quot;CLIENT-A&quot;,
+  &quot;schemaId&quot;: &quot;PAYMENT-V1&quot;,
+  &quot;payload&quot;: &quot;{\&quot;amount\&quot;:100}&quot;,
+  &quot;workflowContext&quot;: {
+    &quot;traceContext&quot;: {
+      &quot;traceparent&quot;: &quot;00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01&quot;
+    }
+  }
+}</pre><h3>Proposed shape after worker completion</h3><pre class="example">{
+  &quot;workflowContext&quot;: {
+    &quot;traceContext&quot;: {
+      &quot;traceparent&quot;: &quot;00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01&quot;
+    }
+  },
+  &quot;businessData&quot;: {
+    &quot;clientCode&quot;: &quot;CLIENT-A&quot;,
+    &quot;schemaId&quot;: &quot;PAYMENT-V1&quot;,
+    &quot;payload&quot;: &quot;{\&quot;amount\&quot;:100}&quot;
+  },
+  &quot;workerData&quot;: {
+    &quot;validation&quot;: {
+      &quot;valid&quot;: true
+    },
+    &quot;transformation&quot;: {
+      &quot;transformedPayload&quot;: &quot;...&quot;
+    },
+    &quot;notification&quot;: {
+      &quot;status&quot;: &quot;SIMULATED&quot;
+    }
+  }
+}</pre>
+<div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Owner</th><th>Policy</th></tr></thead><tbody><tr><td>workflowContext</td><td>Starter / framework</td><td>Write once at start; workers read only.</td></tr><tr><td>businessData</td><td>Starter / business contract</td><td>Original request stays intact; deliberate mappings only.</td></tr><tr><td>workerData</td><td>Worker result mechanism</td><td>One output per configured name; no accidental root pollution.</td></tr><tr><td>eventData</td><td>Future message publisher</td><td>Separate namespace; not allowed to overwrite reserved system data.</td></tr></tbody></table></div>
+<p>Consider explicit Java models such as WorkflowContext, TraceContext and BusinessData&lt;T&gt; under common.model; do not couple the common library to payment-specific data. The migration must update all existing consumers and tests or provide a versioned compatibility policy for running instances.</p></section>
+<section id="output"><h2>Configurable worker output <span class="tag proposed">Not implemented</span></h2><p>Business workers return a domain-neutral JSON-compatible object. AbstractJobHandler (or a dedicated output resolver in common-library) should handle output naming and validation. Workflow designers choose names through BPMN custom headers, with the element ID as a fallback if missing/blank. Do not default to job type, because multiple activities may share the same worker.</p>
+<div class="table-wrap"><table><thead><tr><th>Task</th><th>Custom header key</th><th>Example value</th><th>Reference</th></tr></thead><tbody><tr><td>Validator</td><td>workerOutputVariableName</td><td>validation</td><td><code>workerData.validation.valid</code></td></tr><tr><td>Transformer</td><td>workerOutputVariableName</td><td>transformation</td><td><code>workerData.transformation.transformedPayload</code></td></tr><tr><td>Notification</td><td>workerOutputVariableName</td><td>notification</td><td><code>workerData.notification.status</code></td></tr><tr><td>No header</td><td>—</td><td>data-validator (example element ID)</td><td>Use FEEL-safe quoting for names with special characters; confirm expression syntax.</td></tr></tbody></table></div><figure><div class="figure-head"><h3>Proposed worker output resolution</h3><span class="figure-num">Diagram 05</span></div><div class="diagram" id="diagram-5"><svg role="img" aria-label="Proposed worker output resolution" width="393pt" height="618pt"
+ viewBox="0.00 0.00 393.30 617.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-5-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 603.4)">
+<!-- job -->
+<g id="offline-5-node1" class="node">
+<title>job</title>
+<path fill="#f3f5f8" stroke="#64748b" d="M230,-589C230,-589 160,-589 160,-589 154,-589 148,-583 148,-577 148,-577 148,-565 148,-565 148,-559 154,-553 160,-553 160,-553 230,-553 230,-553 236,-553 242,-559 242,-565 242,-565 242,-577 242,-577 242,-583 236,-589 230,-589"/>
+<text text-anchor="middle" x="195" y="-567.9" font-family="Arial" font-size="12.00" fill="#17253a">Activated job</text>
+</g>
+<!-- header -->
+<g id="offline-5-node2" class="node">
+<title>header</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M265.5,-512C265.5,-512 124.5,-512 124.5,-512 118.5,-512 112.5,-506 112.5,-500 112.5,-500 112.5,-488 112.5,-488 112.5,-482 118.5,-476 124.5,-476 124.5,-476 265.5,-476 265.5,-476 271.5,-476 277.5,-482 277.5,-488 277.5,-488 277.5,-500 277.5,-500 277.5,-506 271.5,-512 265.5,-512"/>
+<text text-anchor="middle" x="195" y="-490.9" font-family="Arial" font-size="12.00" fill="#17253a">Nonblank custom header?</text>
+</g>
+<!-- job&#45;&gt;header -->
+<g id="offline-5-edge1" class="edge">
+<title>job&#45;&gt;header</title>
+<path fill="none" stroke="#64748b" d="M195,-552.98C195,-543.08 195,-530.43 195,-519.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="197.45,-519.21 195,-512.21 192.55,-519.21 197.45,-519.21"/>
+</g>
+<!-- named -->
+<g id="offline-5-node3" class="node">
+<title>named</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M184,-425C184,-425 12,-425 12,-425 6,-425 0,-419 0,-413 0,-413 0,-401 0,-401 0,-395 6,-389 12,-389 12,-389 184,-389 184,-389 190,-389 196,-395 196,-401 196,-401 196,-413 196,-413 196,-419 190,-425 184,-425"/>
+<text text-anchor="middle" x="98" y="-403.9" font-family="Arial" font-size="12.00" fill="#17253a">Use workerOutputVariableName</text>
+</g>
+<!-- header&#45;&gt;named -->
+<g id="offline-5-edge2" class="edge">
+<title>header&#45;&gt;named</title>
+<path fill="none" stroke="#64748b" d="M175.37,-475.8C160.25,-462.55 139.25,-444.14 122.94,-429.85"/>
+<polygon fill="#64748b" stroke="#64748b" points="124.48,-427.95 117.6,-425.18 121.25,-431.63 124.48,-427.95"/>
+<text text-anchor="middle" x="161" y="-448" font-family="Arial" font-size="10.00" fill="#334155">yes</text>
+</g>
+<!-- fallback -->
+<g id="offline-5-node4" class="node">
+<title>fallback</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M352.5,-425C352.5,-425 231.5,-425 231.5,-425 225.5,-425 219.5,-419 219.5,-413 219.5,-413 219.5,-401 219.5,-401 219.5,-395 225.5,-389 231.5,-389 231.5,-389 352.5,-389 352.5,-389 358.5,-389 364.5,-395 364.5,-401 364.5,-401 364.5,-413 364.5,-413 364.5,-419 358.5,-425 352.5,-425"/>
+<text text-anchor="middle" x="292" y="-403.9" font-family="Arial" font-size="12.00" fill="#17253a">Use BPMN element ID</text>
+</g>
+<!-- header&#45;&gt;fallback -->
+<g id="offline-5-edge3" class="edge">
+<title>header&#45;&gt;fallback</title>
+<path fill="none" stroke="#64748b" d="M214.63,-475.8C229.75,-462.55 250.75,-444.14 267.06,-429.85"/>
+<polygon fill="#64748b" stroke="#64748b" points="268.75,-431.63 272.4,-425.18 265.52,-427.95 268.75,-431.63"/>
+<text text-anchor="middle" x="254.5" y="-448" font-family="Arial" font-size="10.00" fill="#334155">no</text>
+</g>
+<!-- check -->
+<g id="offline-5-node5" class="node">
+<title>check</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M276,-348C276,-348 112,-348 112,-348 106,-348 100,-342 100,-336 100,-336 100,-324 100,-324 100,-318 106,-312 112,-312 112,-312 276,-312 276,-312 282,-312 288,-318 288,-324 288,-324 288,-336 288,-336 288,-342 282,-348 276,-348"/>
+<text text-anchor="middle" x="194" y="-326.9" font-family="Arial" font-size="12.00" fill="#17253a">Validate name / collision policy</text>
+</g>
+<!-- named&#45;&gt;check -->
+<g id="offline-5-edge4" class="edge">
+<title>named&#45;&gt;check</title>
+<path fill="none" stroke="#64748b" d="M119.78,-388.98C133.56,-378.22 151.48,-364.22 166.27,-352.67"/>
+<polygon fill="#64748b" stroke="#64748b" points="167.96,-354.45 171.97,-348.21 164.95,-350.59 167.96,-354.45"/>
+</g>
+<!-- fallback&#45;&gt;check -->
+<g id="offline-5-edge5" class="edge">
+<title>fallback&#45;&gt;check</title>
+<path fill="none" stroke="#64748b" d="M269.76,-388.98C255.7,-378.22 237.4,-364.22 222.31,-352.67"/>
+<polygon fill="#64748b" stroke="#64748b" points="223.54,-350.52 216.49,-348.21 220.56,-354.41 223.54,-350.52"/>
+</g>
+<!-- work -->
+<g id="offline-5-node6" class="node">
+<title>work</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M270,-271C270,-271 118,-271 118,-271 112,-271 106,-265 106,-259 106,-259 106,-247 106,-247 106,-241 112,-235 118,-235 118,-235 270,-235 270,-235 276,-235 282,-241 282,-247 282,-247 282,-259 282,-259 282,-265 276,-271 270,-271"/>
+<text text-anchor="middle" x="194" y="-249.9" font-family="Arial" font-size="12.00" fill="#17253a">doWork returns JSON object</text>
+</g>
+<!-- check&#45;&gt;work -->
+<g id="offline-5-edge6" class="edge">
+<title>check&#45;&gt;work</title>
+<path fill="none" stroke="#64748b" d="M194,-311.98C194,-302.08 194,-289.43 194,-278.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="196.45,-278.21 194,-271.21 191.55,-278.21 196.45,-278.21"/>
+</g>
+<!-- route -->
+<g id="offline-5-node7" class="node">
+<title>route</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M244,-194C244,-194 144,-194 144,-194 138,-194 132,-188 132,-182 132,-182 132,-170 132,-170 132,-164 138,-158 144,-158 144,-158 244,-158 244,-158 250,-158 256,-164 256,-170 256,-170 256,-182 256,-182 256,-188 250,-194 244,-194"/>
+<text text-anchor="middle" x="194" y="-172.9" font-family="Arial" font-size="12.00" fill="#17253a">Prepare task result</text>
+</g>
+<!-- work&#45;&gt;route -->
+<g id="offline-5-edge7" class="edge">
+<title>work&#45;&gt;route</title>
+<path fill="none" stroke="#64748b" d="M194,-234.98C194,-225.08 194,-212.43 194,-201.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="196.45,-201.21 194,-194.21 191.55,-201.21 196.45,-201.21"/>
+</g>
+<!-- mapping -->
+<g id="offline-5-node8" class="node">
+<title>mapping</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M254.5,-117C254.5,-117 133.5,-117 133.5,-117 127.5,-117 121.5,-111 121.5,-105 121.5,-105 121.5,-93 121.5,-93 121.5,-87 127.5,-81 133.5,-81 133.5,-81 254.5,-81 254.5,-81 260.5,-81 266.5,-87 266.5,-93 266.5,-93 266.5,-105 266.5,-105 266.5,-111 260.5,-117 254.5,-117"/>
+<text text-anchor="middle" x="194" y="-95.9" font-family="Arial" font-size="12.00" fill="#17253a">BPMN output mapping</text>
+</g>
+<!-- route&#45;&gt;mapping -->
+<g id="offline-5-edge8" class="edge">
+<title>route&#45;&gt;mapping</title>
+<path fill="none" stroke="#64748b" d="M194,-157.98C194,-148.08 194,-135.43 194,-124.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="196.45,-124.21 194,-117.21 191.55,-124.21 196.45,-124.21"/>
+</g>
+<!-- next -->
+<g id="offline-5-node9" class="node">
+<title>next</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M261.5,-40C261.5,-40 126.5,-40 126.5,-40 120.5,-40 114.5,-34 114.5,-28 114.5,-28 114.5,-12 114.5,-12 114.5,-6 120.5,0 126.5,0 126.5,0 261.5,0 261.5,0 267.5,0 273.5,-6 273.5,-12 273.5,-12 273.5,-28 273.5,-28 273.5,-34 267.5,-40 261.5,-40"/>
+<text text-anchor="middle" x="194" y="-23.4" font-family="Arial" font-size="12.00" fill="#17253a">workerData.&lt;name&gt;</text>
+<text text-anchor="middle" x="194" y="-10.4" font-family="Arial" font-size="12.00" fill="#17253a">Available in parent scope</text>
+</g>
+<!-- mapping&#45;&gt;next -->
+<g id="offline-5-edge9" class="edge">
+<title>mapping&#45;&gt;next</title>
+<path fill="none" stroke="#64748b" d="M194,-80.91C194,-71.03 194,-58.38 194,-47.25"/>
+<polygon fill="#64748b" stroke="#64748b" points="196.45,-47.21 194,-40.21 191.55,-47.21 196.45,-47.21"/>
+</g>
+</g>
+</svg>
+</div><figcaption>Naming is a framework responsibility; BPMN output mappings remain the engine&#x27;s propagation mechanism. The exact persistence strategy is pending review.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  job[&quot;Activated job&quot;]
+  style job fill:#F3F5F8,stroke:#64748B,color:#17253A
+  header[&quot;Nonblank custom header?&quot;]
+  style header fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  named[&quot;Use workerOutputVariableName&quot;]
+  style named fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  fallback[&quot;Use BPMN element ID&quot;]
+  style fallback fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  check[&quot;Validate name / collision policy&quot;]
+  style check fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  work[&quot;doWork returns JSON object&quot;]
+  style work fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  route[&quot;Prepare task result&quot;]
+  style route fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  mapping[&quot;BPMN output mapping&quot;]
+  style mapping fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  next[&quot;workerData.&lt;name&gt;&lt;br/&gt;Available in parent scope&quot;]
+  style next fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  job --&gt; header
+  header --&gt;|&quot;yes&quot;| named
+  header --&gt;|&quot;no&quot;| fallback
+  named --&gt; check
+  fallback --&gt; check
+  check --&gt; work
+  work --&gt; route
+  route --&gt; mapping
+  mapping --&gt; next</pre></details></figure>
+<h3>Native output mappings</h3><p>When a task has output mappings, only mapped results reach the parent scope. Without mappings, completion variables propagate according to Camunda's normal scope rules. A designer can also expose selected results as root-level variables. If the worker sends a full map, a mapping of <code>=workerData</code> to <code>workerData</code> can preserve it in the parent, but does not fix races.</p><div class="table-wrap"><table><thead><tr><th>Source (FEEL)</th><th>Target</th><th>Effect</th></tr></thead><tbody><tr><td><code>=result</code></td><td><code>workerData.validation</code></td><td>Preferred candidate: persist just the named result.</td></tr><tr><td><code>=result.valid</code></td><td><code>isValid</code></td><td>Optional deliberate root exposure.</td></tr></tbody></table></div>
+<div class="note warn"><strong>Open design question:</strong> An activated worker cannot automatically change deployed BPMN output mappings. A custom header is naming metadata only. To get nested output mapping behavior, the designer or a future BPMN template/generator must define the mapping. Decide whether the header is authoritative, validated against a generated mapping, or omitted when the target is already explicit.</div></section>
+<section id="parallel"><h2>Parallel execution <span class="tag pending">Decision gate</span></h2><p>The original proposal reads workerData, adds one output entry and returns the entire map. This works for strictly sequential tasks but is a distributed read-modify-write race in parallel execution.</p><figure><div class="figure-head"><h3>Parallel jobs: lost update with full-map writes</h3><span class="figure-num">Diagram 06</span></div><div class="diagram" id="diagram-6"><svg role="img" aria-label="Parallel jobs: lost update with full-map writes" width="321pt" height="422pt"
+ viewBox="0.00 0.00 320.80 421.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-6-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 407.4)">
+<!-- initial -->
+<g id="offline-6-node1" class="node">
+<title>initial</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M201,-393C201,-393 94,-393 94,-393 88,-393 82,-387 82,-381 82,-381 82,-369 82,-369 82,-363 88,-357 94,-357 94,-357 201,-357 201,-357 207,-357 213,-363 213,-369 213,-369 213,-381 213,-381 213,-387 207,-393 201,-393"/>
+<text text-anchor="middle" x="147.5" y="-371.9" font-family="Arial" font-size="12.00" fill="#17253a">workerData = empty</text>
+</g>
+<!-- a -->
+<g id="offline-6-node2" class="node">
+<title>a</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M160.5,-316C160.5,-316 16.5,-316 16.5,-316 10.5,-316 4.5,-310 4.5,-304 4.5,-304 4.5,-292 4.5,-292 4.5,-286 10.5,-280 16.5,-280 16.5,-280 160.5,-280 160.5,-280 166.5,-280 172.5,-286 172.5,-292 172.5,-292 172.5,-304 172.5,-304 172.5,-310 166.5,-316 160.5,-316"/>
+<text text-anchor="middle" x="88.5" y="-294.9" font-family="Arial" font-size="12.00" fill="#17253a">Worker A reads empty map</text>
+</g>
+<!-- initial&#45;&gt;a -->
+<g id="offline-6-edge1" class="edge">
+<title>initial&#45;&gt;a</title>
+<path fill="none" stroke="#64748b" d="M134.11,-356.98C125.95,-346.6 115.41,-333.2 106.52,-321.9"/>
+<polygon fill="#64748b" stroke="#64748b" points="108.29,-320.2 102.04,-316.21 104.44,-323.23 108.29,-320.2"/>
+</g>
+<!-- b -->
+<g id="offline-6-node3" class="node">
+<title>b</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M280,-260C280,-260 135,-260 135,-260 129,-260 123,-254 123,-248 123,-248 123,-236 123,-236 123,-230 129,-224 135,-224 135,-224 280,-224 280,-224 286,-224 292,-230 292,-236 292,-236 292,-248 292,-248 292,-254 286,-260 280,-260"/>
+<text text-anchor="middle" x="207.5" y="-238.9" font-family="Arial" font-size="12.00" fill="#17253a">Worker B reads empty map</text>
+</g>
+<!-- initial&#45;&gt;b -->
+<g id="offline-6-edge2" class="edge">
+<title>initial&#45;&gt;b</title>
+<path fill="none" stroke="#64748b" d="M158.11,-356.91C168.73,-339.8 183.5,-316 183.5,-316 183.5,-316 192.55,-288.46 199.54,-267.22"/>
+<polygon fill="#64748b" stroke="#64748b" points="201.95,-267.72 201.81,-260.3 197.3,-266.18 201.95,-267.72"/>
+</g>
+<!-- writea -->
+<g id="offline-6-node4" class="node">
+<title>writea</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M161,-204C161,-204 12,-204 12,-204 6,-204 0,-198 0,-192 0,-192 0,-180 0,-180 0,-174 6,-168 12,-168 12,-168 161,-168 161,-168 167,-168 173,-174 173,-180 173,-180 173,-192 173,-192 173,-198 167,-204 161,-204"/>
+<text text-anchor="middle" x="86.5" y="-182.9" font-family="Arial" font-size="12.00" fill="#17253a">A completes: validation only</text>
+</g>
+<!-- a&#45;&gt;writea -->
+<g id="offline-6-edge3" class="edge">
+<title>a&#45;&gt;writea</title>
+<path fill="none" stroke="#64748b" d="M88.19,-279.81C87.85,-261.41 87.32,-232.05 86.94,-211.29"/>
+<polygon fill="#64748b" stroke="#64748b" points="89.39,-211.02 86.81,-204.07 84.49,-211.11 89.39,-211.02"/>
+</g>
+<!-- writeb -->
+<g id="offline-6-node5" class="node">
+<title>writeb</title>
+<path fill="#fce8e6" stroke="#a7443c" d="M234.5,-117C234.5,-117 60.5,-117 60.5,-117 54.5,-117 48.5,-111 48.5,-105 48.5,-105 48.5,-93 48.5,-93 48.5,-87 54.5,-81 60.5,-81 60.5,-81 234.5,-81 234.5,-81 240.5,-81 246.5,-87 246.5,-93 246.5,-93 246.5,-105 246.5,-105 246.5,-111 240.5,-117 234.5,-117"/>
+<text text-anchor="middle" x="147.5" y="-95.9" font-family="Arial" font-size="12.00" fill="#17253a">B completes: transformation only</text>
+</g>
+<!-- b&#45;&gt;writeb -->
+<g id="offline-6-edge4" class="edge">
+<title>b&#45;&gt;writeb</title>
+<path fill="none" stroke="#64748b" d="M205.02,-223.83C200.76,-194.29 192.5,-137 192.5,-137 192.5,-137 183.72,-129.78 173.92,-121.72"/>
+<polygon fill="#64748b" stroke="#64748b" points="175.38,-119.75 168.42,-117.2 172.27,-123.54 175.38,-119.75"/>
+</g>
+<!-- writea&#45;&gt;writeb -->
+<g id="offline-6-edge5" class="edge">
+<title>writea&#45;&gt;writeb</title>
+<path fill="none" stroke="#64748b" d="M96.45,-167.94C104.5,-154.15 114.5,-137 114.5,-137 114.5,-137 120.47,-130.31 127.33,-122.62"/>
+<polygon fill="#64748b" stroke="#64748b" points="129.33,-124.06 132.16,-117.2 125.67,-120.79 129.33,-124.06"/>
+<text text-anchor="middle" x="153" y="-140" font-family="Arial" font-size="10.00" fill="#334155">B completes later</text>
+</g>
+<!-- final -->
+<g id="offline-6-node6" class="node">
+<title>final</title>
+<path fill="#fce8e6" stroke="#a7443c" d="M228,-40C228,-40 67,-40 67,-40 61,-40 55,-34 55,-28 55,-28 55,-12 55,-12 55,-6 61,0 67,0 67,0 228,0 228,0 234,0 240,-6 240,-12 240,-12 240,-28 240,-28 240,-34 234,-40 228,-40"/>
+<text text-anchor="middle" x="147.5" y="-23.4" font-family="Arial" font-size="12.00" fill="#17253a">Final map: transformation only</text>
+<text text-anchor="middle" x="147.5" y="-10.4" font-family="Arial" font-size="12.00" fill="#17253a">Validation lost</text>
+</g>
+<!-- writeb&#45;&gt;final -->
+<g id="offline-6-edge6" class="edge">
+<title>writeb&#45;&gt;final</title>
+<path fill="none" stroke="#64748b" d="M147.5,-80.91C147.5,-71.03 147.5,-58.38 147.5,-47.25"/>
+<polygon fill="#64748b" stroke="#64748b" points="149.95,-47.21 147.5,-40.21 145.05,-47.21 149.95,-47.21"/>
+</g>
+</g>
+</svg>
+</div><figcaption>Both workers can read the same version before either completes. Sending a replacement map from each job can lose the first result, even when Java uses ConcurrentHashMap.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  initial[&quot;workerData = empty&quot;]
+  style initial fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  a[&quot;Worker A reads empty map&quot;]
+  style a fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  b[&quot;Worker B reads empty map&quot;]
+  style b fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  writea[&quot;A completes: validation only&quot;]
+  style writea fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  writeb[&quot;B completes: transformation only&quot;]
+  style writeb fill:#FCE8E6,stroke:#A7443C,color:#17253A
+  final[&quot;Final map: transformation only&lt;br/&gt;Validation lost&quot;]
+  style final fill:#FCE8E6,stroke:#A7443C,color:#17253A
+  initial --&gt; a
+  initial --&gt; b
+  a --&gt; writea
+  b --&gt; writeb
+  writea --&gt;|&quot;B completes later&quot;| writeb
+  writeb --&gt; final</pre></details></figure><figure><div class="figure-head"><h3>Preferred parallel-safe candidate: nested targets</h3><span class="figure-num">Diagram 07</span></div><div class="diagram" id="diagram-7"><svg role="img" aria-label="Preferred parallel-safe candidate: nested targets" width="430pt" height="221pt"
+ viewBox="0.00 0.00 429.80 220.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-7-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 206.4)">
+<!-- a -->
+<g id="offline-7-node1" class="node">
+<title>a</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M131,-192C131,-192 46,-192 46,-192 40,-192 34,-186 34,-180 34,-180 34,-168 34,-168 34,-162 40,-156 46,-156 46,-156 131,-156 131,-156 137,-156 143,-162 143,-168 143,-168 143,-180 143,-180 143,-186 137,-192 131,-192"/>
+<text text-anchor="middle" x="88.5" y="-170.9" font-family="Arial" font-size="12.00" fill="#17253a">Worker A: result</text>
+</g>
+<!-- ma -->
+<g id="offline-7-node3" class="node">
+<title>ma</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M165,-116C165,-116 12,-116 12,-116 6,-116 0,-110 0,-104 0,-104 0,-92 0,-92 0,-86 6,-80 12,-80 12,-80 165,-80 165,-80 171,-80 177,-86 177,-92 177,-92 177,-104 177,-104 177,-110 171,-116 165,-116"/>
+<text text-anchor="middle" x="88.5" y="-94.9" font-family="Arial" font-size="12.00" fill="#17253a">Target workerData.validation</text>
+</g>
+<!-- a&#45;&gt;ma -->
+<g id="offline-7-edge1" class="edge">
+<title>a&#45;&gt;ma</title>
+<path fill="none" stroke="#64748b" d="M88.5,-155.84C88.5,-146.12 88.5,-133.82 88.5,-123.15"/>
+<polygon fill="#64748b" stroke="#64748b" points="90.95,-123.07 88.5,-116.07 86.05,-123.07 90.95,-123.07"/>
+</g>
+<!-- b -->
+<g id="offline-7-node2" class="node">
+<title>b</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M343,-192C343,-192 258,-192 258,-192 252,-192 246,-186 246,-180 246,-180 246,-168 246,-168 246,-162 252,-156 258,-156 258,-156 343,-156 343,-156 349,-156 355,-162 355,-168 355,-168 355,-180 355,-180 355,-186 349,-192 343,-192"/>
+<text text-anchor="middle" x="300.5" y="-170.9" font-family="Arial" font-size="12.00" fill="#17253a">Worker B: result</text>
+</g>
+<!-- mb -->
+<g id="offline-7-node4" class="node">
+<title>mb</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M389,-116C389,-116 212,-116 212,-116 206,-116 200,-110 200,-104 200,-104 200,-92 200,-92 200,-86 206,-80 212,-80 212,-80 389,-80 389,-80 395,-80 401,-86 401,-92 401,-92 401,-104 401,-104 401,-110 395,-116 389,-116"/>
+<text text-anchor="middle" x="300.5" y="-94.9" font-family="Arial" font-size="12.00" fill="#17253a">Target workerData.transformation</text>
+</g>
+<!-- b&#45;&gt;mb -->
+<g id="offline-7-edge2" class="edge">
+<title>b&#45;&gt;mb</title>
+<path fill="none" stroke="#64748b" d="M300.5,-155.84C300.5,-146.12 300.5,-133.82 300.5,-123.15"/>
+<polygon fill="#64748b" stroke="#64748b" points="302.95,-123.07 300.5,-116.07 298.05,-123.07 302.95,-123.07"/>
+</g>
+<!-- all -->
+<g id="offline-7-node5" class="node">
+<title>all</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M265,-40C265,-40 124,-40 124,-40 118,-40 112,-34 112,-28 112,-28 112,-12 112,-12 112,-6 118,0 124,0 124,0 265,0 265,0 271,0 277,-6 277,-12 277,-12 277,-28 277,-28 277,-34 271,-40 265,-40"/>
+<text text-anchor="middle" x="194.5" y="-23.4" font-family="Arial" font-size="12.00" fill="#17253a">workerData</text>
+<text text-anchor="middle" x="194.5" y="-10.4" font-family="Arial" font-size="12.00" fill="#17253a">validation + transformation</text>
+</g>
+<!-- ma&#45;&gt;all -->
+<g id="offline-7-edge3" class="edge">
+<title>ma&#45;&gt;all</title>
+<path fill="none" stroke="#64748b" d="M112.29,-79.94C126.97,-69.42 145.99,-55.78 162.04,-44.27"/>
+<polygon fill="#64748b" stroke="#64748b" points="163.55,-46.21 167.81,-40.14 160.69,-42.23 163.55,-46.21"/>
+</g>
+<!-- mb&#45;&gt;all -->
+<g id="offline-7-edge4" class="edge">
+<title>mb&#45;&gt;all</title>
+<path fill="none" stroke="#64748b" d="M276.71,-79.94C262.03,-69.42 243.01,-55.78 226.96,-44.27"/>
+<polygon fill="#64748b" stroke="#64748b" points="228.31,-42.23 221.19,-40.14 225.45,-46.21 228.31,-42.23"/>
+</g>
+</g>
+</svg>
+</div><figcaption>Separate leaf updates avoid a client-side full-map replacement. Actual parallel behavior, scope and mapping semantics must be tested on the project&#x27;s Camunda version.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  a[&quot;Worker A: result&quot;]
+  style a fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  b[&quot;Worker B: result&quot;]
+  style b fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  ma[&quot;Target workerData.validation&quot;]
+  style ma fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  mb[&quot;Target workerData.transformation&quot;]
+  style mb fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  all[&quot;workerData&lt;br/&gt;validation + transformation&quot;]
+  style all fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  a --&gt; ma
+  b --&gt; mb
+  ma --&gt; all
+  mb --&gt; all</pre></details></figure>
+<div class="table-wrap"><table><thead><tr><th>Option</th><th>Pros</th><th>Cons</th></tr></thead><tbody><tr><td>Full map returned by handler</td><td>Automatic naming; simple sequential case; no BPMN mapping requirement.</td><td>Lost updates, stale snapshots, growing transfer size; reject as general parallel solution.</td></tr><tr><td>Nested BPMN output target</td><td>Engine-owned leaf update; preserves sibling fields; clear scope and explicit mapping.</td><td>Needs matching BPMN mapping/template; duplicate name still overwrites same leaf; integration-test required.</td></tr><tr><td>Separate unique top-level keys</td><td>Independent completion variables; simple dynamic naming.</td><td>Root pollution; diverges from desired workerData contract; naming collisions still possible.</td></tr><tr><td>External result store</td><td>Can store large results and execution history with explicit concurrency control.</td><td>Extra persistence, idempotency/recovery and access complexity; deferred.</td></tr></tbody></table></div>
+<p>Recommended for tomorrow: evaluate nested output targets on the installed Camunda version using real parallel jobs. Do not claim parallel safety until both independent results survive repeated test runs. Decide alias collisions and repeated/multi-instance task semantics; latest-value semantics are acceptable for distinct sequential slots only when intentional.</p></section>
+<section id="events"><h2>Future intermediate event input <span class="tag proposed">Deferred</span></h2><figure><div class="figure-head"><h3>Future intermediate catch event</h3><span class="figure-num">Diagram 08</span></div><div class="diagram" id="diagram-8"><svg role="img" aria-label="Future intermediate catch event" width="373pt" height="314pt"
+ viewBox="0.00 0.00 372.80 313.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="offline-8-graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 299.4)">
+<!-- start -->
+<g id="offline-8-node1" class="node">
+<title>start</title>
+<path fill="#e5eef9" stroke="#34629a" d="M104,-285C104,-285 49,-285 49,-285 43,-285 37,-279 37,-273 37,-273 37,-261 37,-261 37,-255 43,-249 49,-249 49,-249 104,-249 104,-249 110,-249 116,-255 116,-261 116,-261 116,-273 116,-273 116,-279 110,-285 104,-285"/>
+<text text-anchor="middle" x="76.5" y="-263.9" font-family="Arial" font-size="12.00" fill="#17253a">Initial start</text>
+</g>
+<!-- ctx -->
+<g id="offline-8-node2" class="node">
+<title>ctx</title>
+<path fill="#e5eef9" stroke="#34629a" d="M141,-208C141,-208 12,-208 12,-208 6,-208 0,-202 0,-196 0,-196 0,-180 0,-180 0,-174 6,-168 12,-168 12,-168 141,-168 141,-168 147,-168 153,-174 153,-180 153,-180 153,-196 153,-196 153,-202 147,-208 141,-208"/>
+<text text-anchor="middle" x="76.5" y="-191.4" font-family="Arial" font-size="12.00" fill="#17253a">Persist workflowContext</text>
+<text text-anchor="middle" x="76.5" y="-178.4" font-family="Arial" font-size="12.00" fill="#17253a">Stable trace parent</text>
+</g>
+<!-- start&#45;&gt;ctx -->
+<g id="offline-8-edge1" class="edge">
+<title>start&#45;&gt;ctx</title>
+<path fill="none" stroke="#64748b" d="M76.5,-248.91C76.5,-239.03 76.5,-226.38 76.5,-215.25"/>
+<polygon fill="#64748b" stroke="#64748b" points="78.95,-215.21 76.5,-208.21 74.05,-215.21 78.95,-215.21"/>
+</g>
+<!-- wait -->
+<g id="offline-8-node3" class="node">
+<title>wait</title>
+<path fill="#fff1d8" stroke="#a66b20" d="M228.5,-117C228.5,-117 98.5,-117 98.5,-117 92.5,-117 86.5,-111 86.5,-105 86.5,-105 86.5,-93 86.5,-93 86.5,-87 92.5,-81 98.5,-81 98.5,-81 228.5,-81 228.5,-81 234.5,-81 240.5,-87 240.5,-93 240.5,-93 240.5,-105 240.5,-105 240.5,-111 234.5,-117 228.5,-117"/>
+<text text-anchor="middle" x="163.5" y="-95.9" font-family="Arial" font-size="12.00" fill="#17253a">Intermediate catch event</text>
+</g>
+<!-- ctx&#45;&gt;wait -->
+<g id="offline-8-edge2" class="edge">
+<title>ctx&#45;&gt;wait</title>
+<path fill="none" stroke="#64748b" d="M95.81,-167.69C109.27,-154.23 127.27,-136.23 141.33,-122.17"/>
+<polygon fill="#64748b" stroke="#64748b" points="143.09,-123.87 146.31,-117.19 139.63,-120.41 143.09,-123.87"/>
+</g>
+<!-- next -->
+<g id="offline-8-node6" class="node">
+<title>next</title>
+<path fill="#e6f3ec" stroke="#3b765a" d="M254,-40C254,-40 73,-40 73,-40 67,-40 61,-34 61,-28 61,-28 61,-12 61,-12 61,-6 67,0 73,0 73,0 254,0 254,0 260,0 266,-6 266,-12 266,-12 266,-28 266,-28 266,-34 260,-40 254,-40"/>
+<text text-anchor="middle" x="163.5" y="-23.4" font-family="Arial" font-size="12.00" fill="#17253a">Next worker reads original context</text>
+<text text-anchor="middle" x="163.5" y="-10.4" font-family="Arial" font-size="12.00" fill="#17253a">and new event data</text>
+</g>
+<!-- wait&#45;&gt;next -->
+<g id="offline-8-edge5" class="edge">
+<title>wait&#45;&gt;next</title>
+<path fill="none" stroke="#64748b" d="M163.5,-80.91C163.5,-71.03 163.5,-58.38 163.5,-47.25"/>
+<polygon fill="#64748b" stroke="#64748b" points="165.95,-47.21 163.5,-40.21 161.05,-47.21 165.95,-47.21"/>
+</g>
+<!-- pub -->
+<g id="offline-8-node4" class="node">
+<title>pub</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M332,-285C332,-285 169,-285 169,-285 163,-285 157,-279 157,-273 157,-273 157,-261 157,-261 157,-255 163,-249 169,-249 169,-249 332,-249 332,-249 338,-249 344,-255 344,-261 344,-261 344,-273 344,-273 344,-279 338,-285 332,-285"/>
+<text text-anchor="middle" x="250.5" y="-263.9" font-family="Arial" font-size="12.00" fill="#17253a">Future REST / Kafka publisher</text>
+</g>
+<!-- ev -->
+<g id="offline-8-node5" class="node">
+<title>ev</title>
+<path fill="#eee8f8" stroke="#7652a2" d="M312.5,-206C312.5,-206 188.5,-206 188.5,-206 182.5,-206 176.5,-200 176.5,-194 176.5,-194 176.5,-182 176.5,-182 176.5,-176 182.5,-170 188.5,-170 188.5,-170 312.5,-170 312.5,-170 318.5,-170 324.5,-176 324.5,-182 324.5,-182 324.5,-194 324.5,-194 324.5,-200 318.5,-206 312.5,-206"/>
+<text text-anchor="middle" x="250.5" y="-184.9" font-family="Arial" font-size="12.00" fill="#17253a">Publish eventData only</text>
+</g>
+<!-- pub&#45;&gt;ev -->
+<g id="offline-8-edge3" class="edge">
+<title>pub&#45;&gt;ev</title>
+<path fill="none" stroke="#64748b" d="M250.5,-248.91C250.5,-238.44 250.5,-224.88 250.5,-213.31"/>
+<polygon fill="#64748b" stroke="#64748b" points="252.95,-213.04 250.5,-206.04 248.05,-213.04 252.95,-213.04"/>
+</g>
+<!-- ev&#45;&gt;wait -->
+<g id="offline-8-edge4" class="edge">
+<title>ev&#45;&gt;wait</title>
+<path fill="none" stroke="#64748b" d="M233.31,-169.81C219.73,-156.23 200.66,-137.16 185.88,-122.38"/>
+<polygon fill="#64748b" stroke="#64748b" points="187.33,-120.37 180.65,-117.15 183.87,-123.83 187.33,-120.37"/>
+<text text-anchor="middle" x="229.5" y="-140" font-family="Arial" font-size="10.00" fill="#334155">correlate</text>
+</g>
+</g>
+</svg>
+</div><figcaption>The publisher sends only eventData; mapping explicitly allows that variable to propagate. It must not include workflowContext even as null.</figcaption><details><summary>Mermaid source</summary><pre class="mermaid-source">flowchart TD
+  start[&quot;Initial start&quot;]
+  style start fill:#E5EEF9,stroke:#34629A,color:#17253A
+  ctx[&quot;Persist workflowContext&lt;br/&gt;Stable trace parent&quot;]
+  style ctx fill:#E5EEF9,stroke:#34629A,color:#17253A
+  wait[&quot;Intermediate catch event&quot;]
+  style wait fill:#FFF1D8,stroke:#A66B20,color:#17253A
+  pub[&quot;Future REST / Kafka publisher&quot;]
+  style pub fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  ev[&quot;Publish eventData only&quot;]
+  style ev fill:#EEE8F8,stroke:#7652A2,color:#17253A
+  next[&quot;Next worker reads original context&lt;br/&gt;and new event data&quot;]
+  style next fill:#E6F3EC,stroke:#3B765A,color:#17253A
+  start --&gt; ctx
+  ctx --&gt; wait
+  pub --&gt; ev
+  ev --&gt;|&quot;correlate&quot;| wait
+  wait --&gt; next</pre></details></figure><pre class="example">{
+  &quot;eventData&quot;: {
+    &quot;eventName&quot;: &quot;payment-confirmed&quot;,
+    &quot;payload&quot;: {
+      &quot;status&quot;: &quot;CONFIRMED&quot;
+    }
+  }
+}</pre>
+<p>Current implementation guide used the illustrative name eventMessage; the latest discussion proposes eventData. Standardize during implementation. Omitting workflowContext preserves it when variables merge into the intended scope; sending null or the same root key may replace it. Restrict future message publishers and BPMN output mappings to approved namespaces. Human tasks, timed waits, and intermediate trace segment/link behavior remain deferred.</p></section>
+<section id="decisions"><h2>Decision record: rationale and trade-offs</h2>
+<div class="table-wrap"><table><thead><tr><th>Decision / status</th><th>Why and benefits</th><th>Costs and limitations</th></tr></thead><tbody>
+<tr><td>Common library packages <span class="tag implemented">Implemented</span></td><td>Separation of concerns; consistent Spring beans; reuse worker lifecycle, tracing and error behavior.</td><td>Shared library upgrades affect multiple services; avoid mixing business logic into shared modules.</td></tr>
+<tr><td>Manual OTel SDK <span class="tag implemented">Implemented</span></td><td>Explicit asynchronous boundary handling, easy to explain and test; per-service identity.</td><td>Manual coverage; avoid duplicate instrumentation with agent or auto-configuration; no production sampling or TLS policy yet.</td></tr>
+<tr><td>Stable W3C context in process variables <span class="tag implemented">Implemented</span></td><td>Survives service boundaries and retries; no prediction of next BPMN task.</td><td>Sibling spans do not encode execution topology; context is not immutable to engine/operator changes; trace retention for long workflows.</td></tr>
+<tr><td>DMN registry + validator factory <span class="tag implemented">Implemented</span></td><td>Domain-independent JSON Schema validation and extensible schema type selection.</td><td>Current registry decision/lookup is fixed; DMN configuration and lookup errors need distinction from invalid payload. Other schema types deferred.</td></tr>
+<tr><td>Permanent invalid messages: zero retries <span class="tag implemented">Implemented</span></td><td>Avoid repeated deterministic failures; incident visible in Operate.</td><td>Incident recovery needs operational handling; distinguish transient service failures; side effects need idempotency.</td></tr>
+<tr><td>Namespaced process variables <span class="tag proposed">Proposed</span></td><td>Protect input/context; clear ownership; predictable FEEL paths; reusable workers.</td><td>Breaking change for existing mappings and active instances; data size growth; prevent arbitrary writes.</td></tr>
+<tr><td>Custom header + element ID fallback <span class="tag proposed">Proposed</span></td><td>Modeler controls output names; multiple tasks can reuse a worker; minimal boilerplate.</td><td>Require name validation, collision policy, FEEL syntax, loop/multi-instance policy and mapping consistency.</td></tr>
+<tr><td>Nested mappings instead of full-map merge <span class="tag pending">Evaluate</span></td><td>Avoid stale client-side map replacement; engine retains mapping control.</td><td>Requires modeler configuration and real engine verification; header alone cannot implement this.</td></tr>
+<tr><td>Config-driven connections and lookup <span class="tag pending">Deferred</span></td><td>Future transport/routing independence; decision identifier and lookup grammar configurable in BPMN.</td><td>Requires independent runtime, security and data model design; do not copy proprietary workplace implementation.</td></tr>
+</tbody></table></div></section>
+<section id="tomorrow"><h2>Tomorrow's implementation plan <span class="tag proposed">Proposed</span></h2><p>Continue on the same feature branch after review. Do not create a second branch or merge develop. Suggested order and acceptance criteria:</p>
+<div class="table-wrap"><table><thead><tr><th>Step</th><th>Implementation</th><th>Acceptance criteria</th></tr></thead><tbody>
+<tr><td>1 · Confirm contract</td><td>Choose businessData, workerData, eventData naming and typed models; keep JSON input string for now.</td><td>Document names and responsibility, compatibility strategy for existing instances and JSON examples.</td></tr>
+<tr><td>2 · Nest business data</td><td>Update starter and all workers to read the new envelope; initialize empty workerData as needed.</td><td>Existing REST API still returns instanceId and X-Trace-Id; JSON schema validation continues working; context unchanged.</td></tr>
+<tr><td>3 · Resolve worker output names</td><td>Introduce reusable header resolver using workerOutputVariableName or BPMN element ID; validate blank/invalid names and explicit naming rules.</td><td>Tests for header present, absent, blank, special characters and reused job types; no direct reserved-root outputs.</td></tr>
+<tr><td>4 · Decide persistence</td><td>Prototype native nested mapping using temporary task result versus full-map replacement; verify alias/header mapping alignment with current BPMN.</td><td>Sequential outputs preserved; parallel distinct outputs survive both completion orders; same-name collisions handled or prohibited. No unsupported parallel safety claims.</td></tr>
+<tr><td>5 · Update BPMN and worker examples</td><td>Examples use validation, transformation and notification names; add explicit mapping for custom root exposure; keep task tracing intact.</td><td>FEEL references work; no unmapped result unexpectedly reaches parent; preserve original businessData and workflowContext.</td></tr>
+<tr><td>6 · Verification</td><td>Unit and integration tests, clean build, local Camunda deployment and Jaeger inspection.</td><td>Valid workflow completes; invalid validation has zero retries; transient attempts have unique span IDs on same trace; nested result data visible in Operate. Compare before/after payload shape.</td></tr>
+</tbody></table></div>
+<h3>Keep outside tomorrow's initial scope unless explicitly chosen</h3><ul><li>Future intermediate-message publishing and Kafka starter adapter / connection profiles.</li><li>Human task / long-duration workflow trace strategy.</li><li>Generic DMN decision name and configurable lookup grammar; additional schema types.</li><li>Actual transformation/email integrations, external result storage, event history.</li><li>Application containers, Kubernetes, CI/CD, PostgreSQL or Kafka deployment and production observability configuration.</li></ul>
+<div class="note">No implementation work is scheduled automatically. This is the agreed discussion captured as a plan for the next review session; exact persistence and compatibility decisions remain open.</div></section>
+<section id="review"><h2>Review guide and references</h2><h3>How to explain this in an interview</h3><ul><li>Camunda owns workflow order; the Java worker owns business execution; the common handler owns cross-cutting trace and failure behavior.</li><li>Thread-local context is serialized across asynchronous boundaries through W3C traceparent/tracestate.</li><li>Template Method, SRP and factory selection separate reusable infrastructure from domain-specific behavior.</li><li>Namespacing avoids root collisions; distributed lost updates cannot be solved by a local Java concurrent collection.</li><li>Describe actual tested behavior versus planned work and trade-offs; do not present a mocked business service as production delivery.</li></ul>
+<h3>Code and technical references</h3><ul><li><a href="../docs/distributed-tracing.md">Existing distributed tracing implementation guide</a> (current code contract).</li><li><a href="../README.md">Repository README</a> (run instructions).</li><li><a href="https://docs.camunda.io/docs/components/concepts/variables/">Camunda variable scopes, mapping and propagation</a>.</li><li><a href="https://docs.camunda.io/docs/components/best-practices/development/writing-good-workers/">Camunda worker best practices and parallel updates</a>.</li><li><a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a>.</li><li><a href="https://opentelemetry.io/docs/concepts/context-propagation/">OpenTelemetry context propagation</a>.</li></ul><p class="foot">This record reflects the existing feature branch and proposed discussion as of 20 December 2026. The linked Camunda documentation may describe newer behavior; verify against the project's deployed version.</p></section>
+<footer>Camunda Distributed Tracing · Design discussion · PR #4</footer></main></div>
+<script type="module">
+const button = document.getElementById('render');
+const status = document.getElementById('render-status');
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  status.textContent = 'Loading Mermaid renderer…';
+  try {
+    const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.esm.min.mjs');
+    mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'base',themeVariables:{fontFamily:'Arial',fontSize:'14px'},flowchart:{htmlLabels:false}});
+    let count = 0;
+    for (const [i, figure] of Array.from(document.querySelectorAll('figure')).entries()) {
+      const source = figure.querySelector('.mermaid-source').textContent;
+      try {
+        const { svg } = await mermaid.render('mermaid-' + i, source);
+        figure.querySelector('.diagram').innerHTML = svg;
+        count++;
+      } catch (error) { console.warn('Mermaid diagram fallback', i, error); }
+    }
+    status.textContent = count + ' of ' + document.querySelectorAll('figure').length + ' diagrams rendered with Mermaid; any unavailable diagrams retain the offline preview.';
+  } catch (error) {
+    status.textContent = 'Mermaid could not load. Offline diagrams and editable source remain available.';
+  } finally { button.disabled = false; }
+});
+</script></body></html>
