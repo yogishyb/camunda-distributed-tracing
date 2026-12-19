@@ -1,5 +1,5 @@
 {
-  "workflowName": "claim-validation",
+  "workflowName": "CLAIM_VALIDATION_WF",
   "incomingMessage": {
     "messageId": "claim-001",
     "payload": "{\"claimId\":\"C001\"}",

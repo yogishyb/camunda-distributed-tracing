@@ -13,12 +13,10 @@ public class StartInstanceDto {
     private String workflowName;
 
     @NotBlank
-    @Size(max = 128)
-    private String clientCode;
-
-    @NotBlank
-    @Size(max = 128)
-    private String schemaId;
+    @Size(max = 65536)
+    @Schema(description = "JSON object of message attributes. Use {} when none are needed.",
+            example = "{\"tenantId\":\"ACME\",\"revision\":2}")
+    private String attributes;
 
     @Schema(
             defaultValue = "LATEST",

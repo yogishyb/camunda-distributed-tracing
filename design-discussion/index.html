@@ -647,8 +647,8 @@
 </tr>
 <tr class="even">
 <td>/start/file</td>
-<td>Multipart payment DTO</td>
-<td>Create an instance directly with the uploaded payment</td>
+<td>Multipart file and JSON attributes</td>
+<td>Create an instance directly with the uploaded payload</td>
 <td>200 with instanceId and resolved version</td>
 </tr>
 <tr>
@@ -665,9 +665,9 @@
 </tr>
 </tbody>
 </table></div>
-<p>The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. The server sets it internally from the ingestion section of application-local.yml. Both direct start formats use the workflow ID for envelope metadata only, with paymentReceived for data-processing and parallel-results, claimReceived for claim-validation and startMessage for unconfigured workflows. The three publication routes select message-start, approval and settlement respectively. Match these settings to your BPMN subscriptions. Use the JSON endpoint for arbitrary attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.</p>
+<p>The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. The server sets it internally from the ingestion section of application-local.yml. Both direct start formats use the workflow ID for envelope metadata only, with paymentReceived for data-processing and parallel-results, CLAIM_RECEIVED_MESSAGE for CLAIM_VALIDATION_WF and startMessage for unconfigured workflows. The three publication routes select message-start, approval and settlement respectively. Match these settings to your BPMN subscriptions. For file uploads, send attributes as a JSON object in a text form field. Use {} for no attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.</p>
 <p>All publication routes use Zeebe's publish command. The configured name and correlation key determine the subscription. The endpoint path alone cannot constrain which process receives a publication. Choose unambiguous names and keys, including across versions and processes. The platform adds no workflow prefix. An acknowledgement only confirms publication. Zero TTL requires an active subscription, while positive TTL permits buffering. Use fresh message IDs for new events. Message IDs alone do not guarantee permanent deduplication.</p>
-<p>HTTP incomingMessage becomes ingestionMessage in Zeebe. Every start event copies it to messageData.paymentReceived or, for claims, messageData.claimReceived. The model owns the target. Direct starts can retain the original root input. Deploy the updated BPMN and starter together.</p>
+<p>HTTP incomingMessage becomes ingestionMessage in Zeebe. Every start event copies it to messageData.paymentReceived or, for claims, messageData.CLAIM_RECEIVED_MESSAGE. The model owns the target. Direct starts can retain the original root input. Deploy the updated BPMN and starter together.</p>
 <p>In payment-events.bpmn the message start maps <code>=ingestionMessage</code> to <code>messageData.paymentReceived</code>, forwards workflowContext and initializes workerOutputData and decisions with <code>={}</code>. The two catches map <code>=ingestionMessage</code> to <code>messageData.paymentApproved</code> and <code>messageData.paymentSettled</code>. The BPMN target is the internal reference for subsequent FEEL expressions. It can differ from the external subscription name. A future modeler can display the internal reference and generate this mapping. A repeated write to one slot replaces the previous value. Choose distinct slots for independent events.</p>
 <figure><div class="figure-head"><h3>Payment message lifecycle</h3><span class="figure-num">Diagram 08</span></div><div class="diagram"><svg role="img" aria-label="Payment message lifecycle" width="225pt" height="566pt"
  viewBox="0.00 0.00 224.92 565.92" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -1163,7 +1163,7 @@ post_fixture start unknown-schema</code></pre>
 </tr>
 <tr class="even">
 <td>claim.json</td>
-<td>claim-validation selects ACME and numeric revision 2 with no payment fields. Validation succeeds.</td>
+<td>CLAIM_VALIDATION_WF selects ACME and numeric revision 2 with no payment fields. Validation succeeds.</td>
 </tr>
 <tr class="odd">
 <td>parallel.json</td>
@@ -1188,7 +1188,7 @@ post_fixture messages/settlement settlement</code></pre>
 <h2 id="invalid-input-and-recovery">Invalid input and recovery</h2>
 <pre class="bash"><code>for file in malformed-payment invalid-payment; do
   curl -i -sS &quot;$base/start/file&quot; -F workflowName=data-processing \
-    -F clientCode=CLIENT-A -F schemaId=PAYMENT-V1 \
+    -F 'attributes={"clientCode":"CLIENT-A","schemaId":"PAYMENT-V1"}' \
     -F &quot;payloadFile=@examples/payment-processor/$file.json;type=application/json&quot;
 done
 curl -i -sS &quot;$base/messages/approval&quot; -H &#39;Content-Type: application/json&#39; \

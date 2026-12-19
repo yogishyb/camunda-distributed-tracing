@@ -17,7 +17,7 @@ ingestion:
   workflows:
     data-processing: paymentReceived
     parallel-results: paymentReceived
-    claim-validation: claimReceived
+    "[CLAIM_VALIDATION_WF]": CLAIM_RECEIVED_MESSAGE
   message-start: paymentReceived
   approval: paymentApproved
   settlement: paymentSettled
