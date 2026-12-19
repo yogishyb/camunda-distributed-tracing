@@ -1,0 +1,4 @@
+server:
+  servlet:
+    context-path: /start-service
+  port: 8080

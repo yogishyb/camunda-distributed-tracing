@@ -76,7 +76,7 @@ services:
     depends_on:
       - elasticsearch
   camunda:
-    image: camunda/camunda:8.8.0
+    image: camunda/camunda:8.10.0
     restart: unless-stopped
 
     ports:
@@ -102,11 +102,69 @@ services:
       ZEEBE_BROKER_CLUSTER_PARTITIONSCOUNT: 1
       ZEEBE_BROKER_CLUSTER_REPLICATIONFACTOR: 1
 
+#      JAVA_TOOL_OPTIONS: "-javaagent:/agents/opentelemetry-javaagent.jar"
+
+      OTEL_SERVICE_NAME: camunda-orchestration
+
+      OTEL_TRACES_EXPORTER: none
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+      OTEL_TRACES_SAMPLER: always_on
+
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_INSTRUMENTATION_NETTY_ENABLED: "false"
+
     volumes:
       - camunda-data:/usr/local/zeebe/data
-
+#      - otel-agent-data:/agents:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+#      otel-agent-init:
+#        condition: service_completed_successfully
+      otel-collector:
+        condition: service_started
+#  otel-agent-init:
+#    image: curlimages/curl:8.12.1
+#    profiles:
+#      - disabled
+#    user: "0:0"
+#    restart: "no"
+#    environment:
+#      OTEL_AGENT_VERSION: "2.13.0"
+#    volumes:
+#      - otel-agent-data:/agents
+#    entrypoint: [ "/bin/sh", "-c" ]
+#    command:
+#      - |
+#        set -e
+#
+#        if [ -s /agents/opentelemetry-javaagent.jar ] &&
+#           [ -f /agents/.version ] &&
+#           [ "$$(cat /agents/.version)" = "$${OTEL_AGENT_VERSION}" ]; then
+#          echo "OpenTelemetry agent already downloaded"
+#          exit 0
+#        fi
+#
+#        echo "Downloading OpenTelemetry Java Agent..."
+#
+#        curl --fail --location --retry 3 \
+#          "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v$${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar" \
+#          -o /agents/opentelemetry-javaagent.jar.tmp
+#
+#        chmod 644 /agents/opentelemetry-javaagent.jar.tmp
+#
+#        mv /agents/opentelemetry-javaagent.jar.tmp \
+#           /agents/opentelemetry-javaagent.jar
+#
+#        echo "$${OTEL_AGENT_VERSION}" > /agents/.version
+#
+#        echo "Download completed"
 volumes:
   elasticsearch-data:
   camunda-data:
+#  otel-agent-data:

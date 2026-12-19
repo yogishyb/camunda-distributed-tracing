@@ -76,8 +76,10 @@ docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-o
 | --- | --- | --- |
 | Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
 | Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
+| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage Users/Auth/Grous|
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
+
 
 Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
 
@@ -176,3 +178,7 @@ To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTra
 3. Add five independently deployable Spring Boot job workers.
 4. Propagate trace context across workflow/process variables with clear trust boundaries.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
+
+
+
+   http://localhost:8080/start-service/swagger-ui/index.html
