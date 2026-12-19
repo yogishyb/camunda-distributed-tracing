@@ -1,5 +1,7 @@
 package com.yogish.camunda.common.tracing;
 
+import com.yogish.camunda.common.model.TraceContext;
+import com.yogish.camunda.common.model.WorkflowContext;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
@@ -52,23 +54,21 @@ public final class WorkflowTracing {
      * Called only when starting a process. Intermediate messages and job completion
      * variables must not write this reserved root variable.
      */
-    public Map<String, Object> createWorkflowContext() {
+    public WorkflowContext createWorkflowContext() {
         Map<String, String> carrier = new HashMap<>();
         PROPAGATOR.inject(Context.current(), carrier, Map::put);
-        return Map.of(TRACE_CONTEXT, Map.copyOf(carrier));
+        return new WorkflowContext(new TraceContext(carrier.get("traceparent"), carrier.get("tracestate")));
     }
 
-    public Context extractWorkflowContext(Map<String, Object> variables) {
-        if (variables == null
-                || !(variables.get(WORKFLOW_CONTEXT) instanceof Map<?, ?> context)
-                || !(context.get(TRACE_CONTEXT) instanceof Map<?, ?> trace)) {
+    public Context extractWorkflowContext(WorkflowContext context) {
+        if (context == null || context.traceContext() == null || context.traceContext().traceparent() == null) {
             return Context.root();
         }
+        TraceContext trace = context.traceContext();
         Map<String, String> carrier = new HashMap<>();
-        for (String header : new String[]{"traceparent", "tracestate"}) {
-            if (trace.get(header) instanceof String value) {
-                carrier.put(header, value);
-            }
+        carrier.put("traceparent", trace.traceparent());
+        if (trace.tracestate() != null) {
+            carrier.put("tracestate", trace.tracestate());
         }
         return extract(carrier);
     }

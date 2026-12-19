@@ -1,17 +1,26 @@
 # Design discussion
 
-**Branch:** `feature/add-distributed-tracing` · [PR #4](https://github.com/yogishyb/camunda-distributed-tracing/pull/4)
+[Visual guide](index.html) · [POJOs and FEEL mappings](contract.md) · [Requests and expected results](../examples/payment-processor/requests/README.md)
 
-Open [index.html](index.html) locally in a browser for the full visual design record, decision rationale, pros/cons, and tomorrow's implementation plan. GitHub displays HTML source rather than a running page; clone or download the HTML file and open it. It contains offline diagram previews, editable Mermaid sources, and an optional online Mermaid rendering button. No runtime changes were made in this documentation commit.
+Download index.html and open it locally for offline previews. The optional Mermaid renderer loads from a CDN. GitHub renders the Mermaid diagrams below.
 
-- **Implemented:** shared tracing configuration, W3C workflowContext, REST starter and three worker instrumentation, retries, error spans, existing flat business variables.
-- **Proposed:** nested businessData and workerData, custom header `workerOutputVariableName` with BPMN element ID fallback, controlled output mappings, collision/loop policies and parallel update verification.
-- **Deferred:** intermediate eventData publisher, human tasks, Kafka integration, generic DMN lookup and production delivery.
-- **Tomorrow:** confirm contract, migrate starter/worker models, implement resolver, verify nested mapping under parallel execution, update BPMN examples and run integration test. See the HTML for detailed acceptance criteria.
+## Architecture decisions
+
+| Choice | Benefit | Cost or constraint |
+|---|---|---|
+| Shared SDK and generic job handler | One place for tracing, lifecycle, errors and retry policy | Shared releases affect all four applications. Keep business rules in the workers. |
+| Persist a W3C start parent | Workers can resume after waits without knowing the next task. Trace ID, parent ID and flags survive. | Sibling spans describe lineage. Operate shows BPMN order. Long waits need retention planning. |
+| Four typed root fields | Framework context, messages, outputs and decisions have separate owners. Dynamic entries support new workflows. | Older flat-variable definitions need migration. Slot names must match FEEL expressions. |
+| String payload and structured attributes | Malformed files reach the validator. Attributes support lookup and correlation without reading payment fields in Java. | A raw JSON string cannot be navigated as a FEEL object. |
+| DMN header plus FEEL input context | One validator handles payments and claims. The factory selects the schema validator. | Workflow designers must supply the correct lookup fields. A missing mapping or invalid schema causes an incident with zero retries. |
+| Single named result per task | Avoids overwriting an entire map from a stale parallel snapshot. Other tasks read results through FEEL. | The header and the mapping must agree. Repeated names replace the same property. |
+| Explicit message event mappings | User controls logical message names and correlation keys without imposed prefixes. | Reused names and keys can route a message to unintended subscriptions. Publication acknowledgement does not prove correlation. |
+
+## What remains open
+
+Live broker, DMN, parallel completion and Jaeger checks require the runtime stack. Kafka connection profiles, custom modeling UI, human task instrumentation and an extractor for derived decisions remain future work. A future UI can show the internal message reference alongside the external message name and generate the output target.
 
 ## Mermaid diagrams
-
-The following diagrams render directly in GitHub's Markdown viewer. The HTML has the same sources, offline previews and explanatory context.
 
 ### Runtime architecture
 
@@ -117,70 +126,46 @@ flowchart TD
   transient --> end
 ```
 
-### Proposed process variable ownership
+### Four root variables
 
-The start request initializes the business input and context. Worker results and future message input have independent namespaces.
+Every incoming message has one named slot. The decisions container is reserved for future derived values.
 
 ```mermaid
 flowchart TD
-  root["Process instance"]
-  style root fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  ctx["workflowContext<br/>W3C trace context"]
-  style ctx fill:#E5EEF9,stroke:#34629A,color:#17253A
-  biz["businessData<br/>clientCode / schemaId / payload"]
-  style biz fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  workers["workerData<br/>Named worker results"]
-  style workers fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  events["eventData<br/>Future catch-event data"]
-  style events fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  val["validation"]
-  style val fill:#F3F5F8,stroke:#64748B,color:#17253A
-  tr["transformation"]
-  style tr fill:#F3F5F8,stroke:#64748B,color:#17253A
-  mail["notification"]
-  style mail fill:#F3F5F8,stroke:#64748B,color:#17253A
-  root --> ctx
-  root --> biz
-  root --> workers
-  root --> events
-  workers --> val
-  workers --> tr
-  workers --> mail
+  A["WorkflowVariables"]
+  B["workflowContext"]
+  C["messageData"]
+  D["workerOutputData"]
+  E["decisions"]
+  F["paymentReceived"]
+  G["paymentApproved"]
+  H["paymentSettled"]
+  A --> B
+  A --> C
+  A --> D
+  A --> E
+  C --> F
+  C --> G
+  C --> H
 ```
 
-### Proposed worker output resolution
+### Typed worker execution
 
-Naming is a framework responsibility; BPMN output mappings remain the engine's propagation mechanism. The exact persistence strategy is pending review.
+Task inputs remain local. BPMN explicitly persists the named output.
 
 ```mermaid
 flowchart TD
-  job["Activated job"]
-  style job fill:#F3F5F8,stroke:#64748B,color:#17253A
-  header["Nonblank custom header?"]
-  style header fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  named["Use workerOutputVariableName"]
-  style named fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  fallback["Use BPMN element ID"]
-  style fallback fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  check["Validate name / collision policy"]
-  style check fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  work["doWork returns JSON object"]
-  style work fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  route["Prepare task result"]
-  style route fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  mapping["BPMN output mapping"]
-  style mapping fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  next["workerData.<name><br/>Available in parent scope"]
-  style next fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  job --> header
-  header -->|"yes"| named
-  header -->|"no"| fallback
-  named --> check
-  fallback --> check
-  check --> work
-  work --> route
-  route --> mapping
-  mapping --> next
+  A["FEEL maps workerInput"]
+  B["Read typed job variables"]
+  C["Restore trace and resolve output name"]
+  D["Execute typed doWork"]
+  E["Return result.validation"]
+  F["BPMN maps workerOutputData.validation"]
+  A --> B
+  B --> C
+  C --> D
+  D --> E
+  E --> F
 ```
 
 ### Parallel jobs: lost update with full-map writes
@@ -189,7 +174,7 @@ Both workers can read the same version before either completes. Sending a replac
 
 ```mermaid
 flowchart TD
-  initial["workerData = empty"]
+  initial["workerOutputData = empty"]
   style initial fill:#FFF1D8,stroke:#A66B20,color:#17253A
   a["Worker A reads empty map"]
   style a fill:#E6F3EC,stroke:#3B765A,color:#17253A
@@ -209,49 +194,45 @@ flowchart TD
   writeb --> final
 ```
 
-### Preferred parallel-safe candidate: nested targets
+### Independent parallel outputs
 
-Separate leaf updates avoid a client-side full-map replacement. Actual parallel behavior, scope and mapping semantics must be tested on the project's Camunda version.
+The parallel-results model tests two calls to the same job type with distinct output names.
 
 ```mermaid
 flowchart TD
-  a["Worker A: result"]
-  style a fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  b["Worker B: result"]
-  style b fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  ma["Target workerData.validation"]
-  style ma fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  mb["Target workerData.transformation"]
-  style mb fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  all["workerData<br/>validation + transformation"]
-  style all fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  a --> ma
-  b --> mb
-  ma --> all
-  mb --> all
+  A["Parallel split"]
+  B["Explicit name first"]
+  C["Generated data_transformer_B"]
+  D["workerOutputData.first"]
+  E["workerOutputData.data_transformer_B"]
+  F["Join and inspect both results"]
+  A --> B
+  A --> C
+  B --> D
+  C --> E
+  D --> F
+  E --> F
 ```
 
-### Future intermediate catch event
+### Payment message lifecycle
 
-The publisher sends only eventData; mapping explicitly allows that variable to propagate. It must not include workflowContext even as null.
+Only the message start supplies trace context. Each catch event maps its incomingMessage independently.
 
 ```mermaid
 flowchart TD
-  start["Initial start"]
-  style start fill:#E5EEF9,stroke:#34629A,color:#17253A
-  ctx["Persist workflowContext<br/>Stable trace parent"]
-  style ctx fill:#E5EEF9,stroke:#34629A,color:#17253A
-  wait["Intermediate catch event"]
-  style wait fill:#FFF1D8,stroke:#A66B20,color:#17253A
-  pub["Future REST / Kafka publisher"]
-  style pub fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  ev["Publish eventData only"]
-  style ev fill:#EEE8F8,stroke:#7652A2,color:#17253A
-  next["Next worker reads original context<br/>and new event data"]
-  style next fill:#E6F3EC,stroke:#3B765A,color:#17253A
-  start --> ctx
-  ctx --> wait
-  pub --> ev
-  ev -->|"correlate"| wait
-  wait --> next
+  A["Message start"]
+  B["messageData.paymentReceived"]
+  C["Validate payment"]
+  D["Wait for paymentApproved"]
+  E["messageData.paymentApproved"]
+  F["Wait for paymentSettled"]
+  G["messageData.paymentSettled"]
+  H["Transform and notify"]
+  A --> B
+  B --> C
+  C --> D
+  D --> E
+  E --> F
+  F --> G
+  G --> H
 ```

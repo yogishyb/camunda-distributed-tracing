@@ -1,0 +1,110 @@
+package com.yogish.camunda.starterservice.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.yogish.camunda.common.model.*;
+import com.yogish.camunda.common.worker.WorkerOutputResolver;
+import com.yogish.camunda.starterservice.dto.CorrelationRequest;
+import com.yogish.camunda.starterservice.dto.StartRequest;
+import io.camunda.client.impl.CamundaObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WorkflowContractTest {
+    private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private final CamundaObjectMapper zeebe = new CamundaObjectMapper(mapper);
+
+    private <T> T fixture(String name, Class<T> type) throws IOException {
+        try (InputStream input = getClass().getResourceAsStream("/" + name + ".json")) {
+            assertNotNull(input);
+            return mapper.readValue(input, type);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
+    void directStartsRoundTripWithFourRoots(String fixture) throws Exception {
+        StartRequest request = fixture(fixture, StartRequest.class);
+        InboundMessage message = request.incomingMessage().toMessage();
+        WorkflowVariables variables = WorkflowVariables.start(new WorkflowContext(
+                new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)), message);
+        String encoded = zeebe.toJson(variables);
+        assertEquals(variables, zeebe.fromJson(encoded, WorkflowVariables.class));
+        JsonNode root = mapper.readTree(encoded);
+        assertEquals(4, root.size());
+        assertTrue(root.required("decisions").isObject());
+        assertTrue(root.required("workerOutputData").isEmpty());
+        assertTrue(root.required("messageData").required(message.messageName()).required("payload").isTextual());
+        assertTrue(root.required("workflowContext").has("traceContext"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"message-start", "approval", "settlement", "wrong-key"})
+    void onlyMessageStartCarriesContext(String fixture) throws Exception {
+        CorrelationRequest request = fixture(fixture, CorrelationRequest.class);
+        InboundMessage message = request.incomingMessage().toMessage();
+        boolean start = fixture.equals("message-start");
+        Object envelope = start ? new MessageStartVariables(message, new WorkflowContext(null))
+                : new MessageVariables(message);
+        JsonNode root = mapper.readTree(zeebe.toJson(envelope));
+        assertEquals(start, root.has("workflowContext"));
+        assertEquals(start ? 2 : 1, root.size());
+        assertEquals(message.messageId(), root.required("incomingMessage").required("messageId").textValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"data-processing", "claim-validation", "payment-events", "parallel-results"})
+    void mappingsMatchOutputResolverAndIsolateMessageSlots(String model) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (InputStream stream = getClass().getResourceAsStream("/" + model + ".bpmn")) {
+            Document document = factory.newDocumentBuilder().parse(stream);
+            Set<String> targets = new HashSet<>();
+            NodeList tasks = document.getElementsByTagName("serviceTask");
+            assertTrue(tasks.getLength() > 0);
+            for (int index = 0; index < tasks.getLength(); index++) {
+                Element task = (Element) tasks.item(index);
+                String type = ((Element) task.getElementsByTagName("zeebe:taskDefinition").item(0)).getAttribute("type");
+                String alias = null;
+                NodeList headers = task.getElementsByTagName("zeebe:header");
+                for (int h = 0; h < headers.getLength(); h++) {
+                    Element header = (Element) headers.item(h);
+                    if ("workerOutputName".equals(header.getAttribute("key"))) {
+                        alias = header.getAttribute("value");
+                    }
+                }
+                String name = WorkerOutputResolver.resolve(alias, type, task.getAttribute("id"));
+                Element output = (Element) task.getElementsByTagName("zeebe:output").item(0);
+                assertEquals("=result." + name, output.getAttribute("source"));
+                assertEquals("workerOutputData." + name, output.getAttribute("target"));
+                assertTrue(targets.add(output.getAttribute("target")));
+                assertEquals("workerInput", ((Element) task.getElementsByTagName("zeebe:input")
+                        .item(0)).getAttribute("target"));
+            }
+            if (model.equals("payment-events")) {
+                NodeList events = document.getElementsByTagName("intermediateCatchEvent");
+                assertEquals(2, events.getLength());
+                for (int i = 0; i < events.getLength(); i++) {
+                    Element event = (Element) events.item(i);
+                    NodeList outputs = event.getElementsByTagName("zeebe:output");
+                    assertEquals(1, outputs.getLength());
+                    Element mapping = (Element) outputs.item(0);
+                    assertEquals("=incomingMessage", mapping.getAttribute("source"));
+                    assertEquals("messageData." + event.getAttribute("name"), mapping.getAttribute("target"));
+                    assertTrue(targets.add(mapping.getAttribute("target")));
+                }
+            }
+        }
+    }
+}

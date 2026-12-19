@@ -41,41 +41,13 @@ The span tree shows parent-child relationships, not the BPMN execution order. Ea
 
 OpenTelemetry Context is process/thread-local. It cannot travel between applications or survive an asynchronous broker boundary without serialization. The starter injects W3C propagation headers into a JSON-compatible map when starting the workflow.
 
-Example process variables (illustrative values; payload remains a string in this implementation):
-
-```json
-{
-  "clientCode": "CLIENT-A",
-  "schemaId": "PAYMENT-V1",
-  "payload": "{\"amount\":100}",
-  "workflowContext": {
-    "traceContext": {
-      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    }
-  }
-}
-```
+The [workflow contract](../design-discussion/contract.md) documents the complete JSON state, typed records and input/output mappings. Direct starts create WorkflowVariables. Message starts publish incomingMessage plus workflowContext. The start event maps both and initializes decisions and workerOutputData.
 
 tracestate is included when present. Workers extract the carrier using the W3C propagator, create a new span with that parent, make it current inside a try-with-resources Scope, and end it in finally. Each attempt gets a unique span ID. If an older workflow has no valid context, the worker starts an independent trace from Context.root() instead of accidentally inheriting a previous job's thread-local context.
 
 ## Protecting context from intermediate events
 
-workflowContext is a reserved root variable owned by the workflow starter. Workers only read it and reject completion output containing this key. Existing clientCode, schemaId and payload contracts are unchanged.
-
-For a future intermediate catch event, publish a distinct variable, for example:
-
-```json
-{
-  "eventMessage": {
-    "eventName": "payment-confirmed",
-    "payload": {"status": "CONFIRMED"}
-  }
-}
-```
-
-When the incoming variables merge into an existing scope, an omitted root variable is untouched. Writing the same root key may replace its existing value (do not rely on deep merging nested maps). Configure BPMN output mappings explicitly so eventMessage is the only updated root key. Do not include workflowContext, even with null or an empty map. Apply equivalent restrictions to any future REST or Kafka message publisher. The worker output guard cannot prevent arbitrary BPMN mappings or operator edits from replacing variables.
-
-The intermediate publisher, human task instrumentation and separate event history are deliberately deferred. This branch instruments only direct workflow starts and service-job execution. Trace retention and segmentation for long-lived instances remain open design decisions.
+Intermediate publications carry only incomingMessage. Each catch event maps it to its own messageData property. Workers send only result, and the model maps its named property to workerOutputData. An administrator or an incorrect BPMN mapping can still replace workflowContext. Publisher spans for callbacks are separate from the workflow trace. See the [multi-event exercise](../examples/payment-processor/requests/README.md).
 
 ## Failure behavior
 
@@ -107,7 +79,7 @@ The SDK sends OTLP/HTTP, not OTLP/gRPC. Override OBSERVABILITY_TRACING_OTLP_ENDP
 6. Submit an invalid payment and verify the validator span is an error, no later worker executes, and Operate shows an incident with no retries remaining.
 7. For transient failures, verify repeated execution produces separate spans in the same trace with decreasing retry budgets.
 
-The automated tests use in-memory span exporters, mocked Camunda commands and MockMvc. They cover incoming HTTP propagation, worker context extraction, scope cleanup, retry/error spans, and protection of the reserved variable. Live Docker/Camunda/Jaeger integration still needs to be verified locally.
+The automated tests use in-memory span exporters, mocked Camunda commands and MockMvc. They cover incoming HTTP propagation, worker context extraction, scope cleanup, retry/error spans, and isolated worker and message output envelopes. Live Docker/Camunda/Jaeger integration still needs to be verified locally.
 
 ## Interview discussion
 

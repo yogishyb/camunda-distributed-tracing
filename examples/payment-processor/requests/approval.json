@@ -1,0 +1,10 @@
+{
+  "correlationKey": "PAY-000001",
+  "ttlSeconds": 120,
+  "incomingMessage": {
+    "messageId": "apr-001",
+    "messageName": "paymentApproved",
+    "payload": "{\"status\":\"APPROVED\"}",
+    "attributes": {}
+  }
+}

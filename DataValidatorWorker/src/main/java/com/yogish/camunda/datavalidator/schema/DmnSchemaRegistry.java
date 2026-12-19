@@ -6,25 +6,22 @@ import com.yogish.camunda.common.exception.NonRetryableJobException;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.command.EvaluateDecisionCommandStep1.EvaluateDecisionCommandStep2;
 import io.camunda.client.api.response.EvaluateDecisionResponse;
+import java.util.HashMap;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DmnSchemaRegistry {
     private final CamundaClient client;
-    private final String decisionId;
 
-    public DmnSchemaRegistry(CamundaClient client,
-                             @Value("${worker.schema-decision-id}") String decisionId) {
+    public DmnSchemaRegistry(CamundaClient client) {
         this.client = client;
-        this.decisionId = decisionId;
     }
 
-    public RegisteredSchema lookup(String clientCode, String schemaId, String tenantId) {
+    public RegisteredSchema lookup(String decisionId, Map<String, JsonNode> inputs, String tenantId) {
         EvaluateDecisionCommandStep2 command = client.newEvaluateDecisionCommand()
                 .decisionId(decisionId)
-                .variables(Map.of("clientCode", clientCode, "schemaId", schemaId));
+                .variables(new HashMap<String, Object>(inputs));
         if (tenantId != null && !tenantId.isBlank()) {
             command = command.tenantId(tenantId);
         }
@@ -42,7 +39,7 @@ public class DmnSchemaRegistry {
             }
             JsonNode result = StrictJson.MAPPER.readTree(output);
             if (result == null || result.isNull() || result.isArray() && result.isEmpty()) {
-                throw new NonRetryableJobException("No registered schema for clientCode and schemaId");
+                throw new NonRetryableJobException("No registered schema for decision inputs");
             }
             if (!result.isObject()) {
                 throw new NonRetryableJobException("Expected one schema registry result (UNIQUE hit policy)");

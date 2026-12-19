@@ -1,5 +1,6 @@
 package com.yogish.camunda.starterservice.tracing;
 
+import com.yogish.camunda.common.model.WorkflowVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.starterservice.controller.InstanceController;
 import com.yogish.camunda.starterservice.service.impl.CamundaInstanceService;
@@ -14,13 +15,13 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -41,7 +42,7 @@ class StarterTracingTest {
             when(instance.getProcessInstanceKey()).thenReturn(123L);
             when(instance.getBpmnProcessId()).thenReturn("payment");
             when(instance.getVersion()).thenReturn(1);
-            when(selected.variables(anyMap()).send().join()).thenReturn(instance);
+            when(selected.variables(any(WorkflowVariables.class)).send().join()).thenReturn(instance);
             clearInvocations(selected);
 
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
@@ -57,10 +58,10 @@ class StarterTracingTest {
                     .andExpect(header().string("X-Trace-Id", "0123456789abcdef0123456789abcdef"))
                     .andReturn();
 
-            ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.captor();
+            ArgumentCaptor<WorkflowVariables> captor = ArgumentCaptor.captor();
             verify(selected).variables(captor.capture());
-            Map<String, Object> variables = captor.getValue();
-            Context remote = tracing.extractWorkflowContext(variables);
+            WorkflowVariables variables = captor.getValue();
+            Context remote = tracing.extractWorkflowContext(variables.workflowContext());
             SpanData workflow = exporter.getFinishedSpanItems().stream()
                     .filter(span -> span.getName().equals("camunda.workflow.start")).findFirst().orElseThrow();
             SpanData http = exporter.getFinishedSpanItems().stream()
@@ -68,7 +69,7 @@ class StarterTracingTest {
             assertEquals(result.getResponse().getHeader("X-Trace-Id"), workflow.getTraceId());
             assertEquals(http.getSpanId(), workflow.getParentSpanId());
             assertEquals(workflow.getSpanId(), Span.fromContext(remote).getSpanContext().getSpanId());
-            assertEquals("{}", variables.get("payload"));
+            assertEquals("{}", variables.messageData().get("paymentReceived").payload());
         }
     }
 }

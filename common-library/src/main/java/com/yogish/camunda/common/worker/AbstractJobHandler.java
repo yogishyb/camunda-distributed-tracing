@@ -1,33 +1,36 @@
 package com.yogish.camunda.common.worker;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
-import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.SpanKind;
-import io.opentelemetry.context.Scope;
 import io.camunda.client.CamundaClient;
+import io.camunda.client.api.command.InternalClientException;
 import io.camunda.client.api.response.ActivatedJob;
 import io.camunda.client.api.worker.JobClient;
 import io.camunda.client.api.worker.JobHandler;
 import io.camunda.client.api.worker.JobWorker;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.context.Scope;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.Map;
-
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.Assert;
 
-
-
 @Slf4j
-public abstract class AbstractJobHandler implements JobHandler {
+public abstract class AbstractJobHandler<I, O> implements JobHandler {
     private final CamundaClient client;
     private final String jobType;
     private final WorkflowTracing tracing;
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
+    private final Class<I> inputType;
     private JobWorker worker;
 
-    protected AbstractJobHandler(CamundaClient client, String jobType, WorkflowTracing tracing) {
+    protected AbstractJobHandler(CamundaClient client, String jobType, WorkflowTracing tracing, Class<I> inputType) {
+        this.inputType = inputType;
         Assert.hasText(jobType, "Worker job type is required");
         this.client = client;
         this.jobType = jobType;
@@ -53,8 +56,15 @@ public abstract class AbstractJobHandler implements JobHandler {
 
     @Override
     public final void handle(JobClient client, ActivatedJob job) {
+        JobVariables variables;
+        try {
+            variables = job.getVariablesAsType(JobVariables.class);
+        } catch (InternalClientException malformed) {
+            // Never echo a deserialization exception containing raw business values.
+            variables = null;
+        }
         Span span = tracing.startSpan("camunda.job." + jobType, SpanKind.CONSUMER,
-                tracing.extractWorkflowContext(job.getVariablesAsMap()));
+                tracing.extractWorkflowContext(variables == null ? null : variables.workflowContext()));
         span.setAttribute("camunda.job.type", jobType);
         span.setAttribute("camunda.job.key", Long.toString(job.getKey()));
         span.setAttribute("camunda.process.instance.key", Long.toString(job.getProcessInstanceKey()));
@@ -62,7 +72,7 @@ public abstract class AbstractJobHandler implements JobHandler {
         span.setAttribute("camunda.job.retries", job.getRetries());
 
         try (Scope scope = span.makeCurrent()) {
-            executeJob(client, job, span);
+            executeJob(client, job, span, variables);
         } catch (RuntimeException | Error failure) {
             WorkflowTracing.recordFailure(span, failure);
             throw failure;
@@ -71,13 +81,25 @@ public abstract class AbstractJobHandler implements JobHandler {
         }
     }
 
-    private void executeJob(JobClient client, ActivatedJob job, Span span) {
-        Map<String, Object> output;
+    private I readInput(JobVariables variables) {
+        if (variables == null || variables.workerInput() == null || !variables.workerInput().isObject()) {
+            throw new NonRetryableJobException("Missing workerInput mapping");
+        }
         try {
-            output = doWork(job);
-            if (output.containsKey(WorkflowTracing.WORKFLOW_CONTEXT)) {
-                throw new NonRetryableJobException("Job output cannot replace workflowContext");
-            }
+            return MAPPER.treeToValue(variables.workerInput(), inputType);
+        } catch (JsonProcessingException invalidInput) {
+            throw new NonRetryableJobException("Invalid workerInput mapping");
+        }
+    }
+
+    private void executeJob(JobClient client, ActivatedJob job, Span span, JobVariables variables) {
+        WorkerResult<O> output;
+        try {
+            Map<String, String> headers = job.getCustomHeaders();
+            String name = WorkerOutputResolver.resolve(headers.get("workerOutputName"), jobType, job.getElementId());
+            WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
+            O result = doWork(readInput(variables), context);
+            output = new WorkerResult<>(Map.of(name, result));
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
@@ -109,5 +131,5 @@ public abstract class AbstractJobHandler implements JobHandler {
         return tracing;
     }
 
-    protected abstract Map<String, Object> doWork(ActivatedJob job) throws Exception;
+    protected abstract O doWork(I input, WorkerContext context) throws Exception;
 }

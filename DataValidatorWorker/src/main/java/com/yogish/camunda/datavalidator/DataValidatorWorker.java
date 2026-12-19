@@ -1,47 +1,48 @@
 package com.yogish.camunda.datavalidator;
 
-import com.yogish.camunda.common.worker.AbstractJobHandler;
 import com.yogish.camunda.common.exception.NonRetryableJobException;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import com.yogish.camunda.common.worker.AbstractJobHandler;
+import com.yogish.camunda.common.worker.WorkerContext;
 import com.yogish.camunda.datavalidator.schema.DmnSchemaRegistry;
 import com.yogish.camunda.datavalidator.schema.RegisteredSchema;
 import com.yogish.camunda.datavalidator.schema.SchemaValidatorFactory;
-import com.yogish.camunda.common.tracing.WorkflowTracing;
-import io.opentelemetry.api.trace.SpanKind;
 import io.camunda.client.CamundaClient;
-import io.camunda.client.api.response.ActivatedJob;
-import java.util.Map;
+import io.opentelemetry.api.trace.SpanKind;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-public class DataValidatorWorker extends AbstractJobHandler {
+public class DataValidatorWorker extends AbstractJobHandler<ValidationInput, ValidationOutput> {
     private final DmnSchemaRegistry registry;
     private final SchemaValidatorFactory validators;
 
     public DataValidatorWorker(CamundaClient client, @Value("${worker.job-type}") String jobType,
                                DmnSchemaRegistry registry, SchemaValidatorFactory validators, WorkflowTracing tracing) {
-        super(client, jobType, tracing);
+        super(client, jobType, tracing, ValidationInput.class);
         this.registry = registry;
         this.validators = validators;
     }
 
     @Override
-    protected Map<String, Object> doWork(ActivatedJob job) {
-        Map<String, Object> variables = job.getVariablesAsMap();
-        String clientCode = requiredString(variables, "clientCode", 128);
-        String schemaId = requiredString(variables, "schemaId", 128);
-        String payload = requiredString(variables, "payload", 262_144);
-        RegisteredSchema schema = tracing().inSpan("dmn.schema.lookup", SpanKind.CLIENT,
-                () -> registry.lookup(clientCode, schemaId, job.getTenantId()));
-        tracing().inSpan("json.schema.validate", SpanKind.INTERNAL,
-                () -> validators.getValidator(schema.schemaType()).validate(payload, schema.schema()));
-        return Map.of("validated", true);
-    }
-
-    private static String requiredString(Map<String, Object> variables, String key, int maxLength) {
-        if (!(variables.get(key) instanceof String value) || value.isBlank() || value.length() > maxLength) {
-            throw new NonRetryableJobException("Invalid or missing workflow variable: " + key);
+    protected ValidationOutput doWork(ValidationInput input, WorkerContext context) {
+        String decisionId = context.headers().get("decisionId");
+        if (decisionId == null || decisionId.isBlank()) {
+            throw new NonRetryableJobException("Missing decisionId task header");
         }
-        return value;
+        if (input.payload() == null || input.payload().isBlank()
+                || input.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 262_144) {
+            throw new NonRetryableJobException("Invalid payload");
+        }
+        if (input.lookupParameters() == null || input.lookupParameters().isEmpty()
+                || input.lookupParameters().values().stream().anyMatch(value ->
+                    value == null || value.isNull() || value.isTextual() && value.asText().isBlank())) {
+            throw new NonRetryableJobException("Invalid decision inputs");
+        }
+        RegisteredSchema schema = tracing().inSpan("dmn.schema.lookup", SpanKind.CLIENT,
+                () -> registry.lookup(decisionId.strip(), input.lookupParameters(), context.tenantId()));
+        tracing().inSpan("json.schema.validate", SpanKind.INTERNAL,
+                () -> validators.getValidator(schema.schemaType()).validate(input.payload(), schema.schema()));
+        return new ValidationOutput(true, schema.schemaType());
     }
 }

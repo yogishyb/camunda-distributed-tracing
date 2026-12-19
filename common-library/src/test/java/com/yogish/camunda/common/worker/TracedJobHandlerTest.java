@@ -1,5 +1,8 @@
 package com.yogish.camunda.common.worker;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.yogish.camunda.common.model.WorkflowContext;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
@@ -17,6 +20,7 @@ import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -29,20 +33,20 @@ class TracedJobHandlerTest {
             WorkflowTracing tracing = new WorkflowTracing(OpenTelemetrySdk.builder()
                     .setTracerProvider(provider).build());
             Span start = tracing.startSpan("start", SpanKind.CLIENT, Context.root());
-            Map<String, Object> variables;
+            WorkflowContext variables;
             try (Scope scope = start.makeCurrent()) {
-                variables = Map.of(WorkflowTracing.WORKFLOW_CONTEXT, tracing.createWorkflowContext());
+                variables = tracing.createWorkflowContext();
             } finally {
                 start.end();
             }
             ActivatedJob job = mock(ActivatedJob.class);
-            when(job.getVariablesAsMap()).thenReturn(variables);
+            when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(variables, JsonNodeFactory.instance.objectNode()));
             when(job.getRetries()).thenReturn(3);
             CamundaClient client = mock(CamundaClient.class);
             JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
-            AbstractJobHandler handler = new AbstractJobHandler(client, "validator", tracing) {
+            AbstractJobHandler<ObjectNode, Map<String, Object>> handler = new AbstractJobHandler<>(client, "validator", tracing, ObjectNode.class) {
                 @Override
-                protected Map<String, Object> doWork(ActivatedJob job) {
+                protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
                     throw new IllegalStateException("temporary failure");
                 }
             };
@@ -66,7 +70,7 @@ class TracedJobHandlerTest {
     }
 
     @Test
-    void rejectsOutputsThatWouldOverwriteReservedContext() {
+    void isolatesReservedNamesInsideTaskResult() {
         InMemorySpanExporter exporter = InMemorySpanExporter.create();
         try (SdkTracerProvider provider = SdkTracerProvider.builder()
                      .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()) {
@@ -74,17 +78,20 @@ class TracedJobHandlerTest {
                     .setTracerProvider(provider).build());
             ActivatedJob job = mock(ActivatedJob.class);
             JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
-            AbstractJobHandler handler = new AbstractJobHandler(mock(CamundaClient.class), "worker", tracing) {
+            when(job.getVariablesAsType(JobVariables.class)).thenReturn(
+                    new JobVariables(null, JsonNodeFactory.instance.objectNode()));
+            when(job.getCustomHeaders()).thenReturn(Map.of("workerOutputName", "validation"));
+            AbstractJobHandler<ObjectNode, Map<String, Object>> handler = new AbstractJobHandler<>(mock(CamundaClient.class), "worker", tracing, ObjectNode.class) {
                 @Override
-                protected Map<String, Object> doWork(ActivatedJob job) {
+                protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
                     return Map.of(WorkflowTracing.WORKFLOW_CONTEXT, Map.of());
                 }
             };
             handler.handle(commands, job);
-            verify(commands.newFailCommand(0L).retries(0)
-                    .errorMessage("Job output cannot replace workflowContext")).send();
-            verify(commands, never()).newCompleteCommand(anyLong());
-            assertEquals(StatusCode.ERROR, exporter.getFinishedSpanItems().getFirst().getStatus().getStatusCode());
+            verify(commands.newCompleteCommand(0L).variables(new WorkerResult<>(Map.of(
+                    "validation", Map.of("workflowContext", Map.of()))))).send();
+            verify(commands, never()).newFailCommand(anyLong());
+            assertEquals(StatusCode.UNSET, exporter.getFinishedSpanItems().getFirst().getStatus().getStatusCode());
         }
     }
 }

@@ -7,6 +7,10 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 - [Architecture, design rationale, trade-offs and implementation plan](design-discussion/README.md) — Mermaid diagrams on GitHub.
 - [Visual HTML design document](design-discussion/index.html) — open locally in a browser; includes offline diagram previews and optional Mermaid rendering.
 
+## Workflow contracts and test data
+
+See the [four-root variable contract](design-discussion/contract.md) and [request fixtures and expected results](examples/payment-processor/requests/README.md). Deploy the updated BPMN models with the new workers. Older flat-variable processes require their previous workers until migrated.
+
 ## Run the three-worker example
 
 Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
@@ -35,7 +39,7 @@ StarterService separates multipart HTTP handling (`InstanceController`), the app
 |---|---|---|
 | DataValidatorWorker | data-validator | Evaluates the DMN registry and validates JSON against the registered schema |
 | DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
-| MailNotificationWorker | mail-notification | Logs the instance key and sets mailStatus to SIMULATED. No email is sent. |
+| MailNotificationWorker | mail-notification | Logs the instance key and returns status SIMULATED. No email is sent. |
 
 All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Transient worker exceptions consume one retry with a five-second backoff. Permanent validation failures create an incident immediately with zero retries.
 
@@ -213,7 +217,7 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
 3. Extend the three-worker example to five workers.
-4. Extend the implemented trace context propagation to future Kafka and message-catch entry points.
+4. Add Kafka ingestion and trace links for external callbacks.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 

@@ -1,7 +1,13 @@
 package com.yogish.camunda.starterservice.controller;
 
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.yogish.camunda.starterservice.dto.CorrelationRequest;
+import com.yogish.camunda.starterservice.dto.MessageRequest;
 import com.yogish.camunda.starterservice.dto.StartInstanceDto;
+import com.yogish.camunda.starterservice.dto.StartRequest;
 import com.yogish.camunda.starterservice.dto.response.InstanceStartResponseDto;
+import com.yogish.camunda.starterservice.dto.response.MessagePublishedResponse;
+import com.yogish.camunda.starterservice.service.CorrelateMessageCommand;
 import com.yogish.camunda.starterservice.service.InstanceService;
 import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.starterservice.service.StartInstanceCommand;
@@ -10,10 +16,14 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,11 +54,47 @@ public class InstanceController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected UTF-8 JSON");
         }
 
+        MessageRequest message = new MessageRequest(null, request.getMessageName(), payload, Map.of(
+                "clientCode", TextNode.valueOf(request.getClientCode().strip()),
+                "schemaId", TextNode.valueOf(request.getSchemaId().strip())));
+        return start(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
+    }
+
+    @PostMapping(path = "/start", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public InstanceStartResponseDto start(@Valid @RequestBody StartRequest request) {
+        checkSize(request.incomingMessage());
         try {
-            return instanceService.startInstance(new StartInstanceCommand(request.getWorkflowName(),
-                    request.getWorkflowVersion(), request.getClientCode(), request.getSchemaId(), payload));
+            return instanceService.startInstance(new StartInstanceCommand(request.workflowName(),
+                    request.workflowVersion(), request.incomingMessage().toMessage()));
         } catch (InvalidWorkflowVersionException invalidVersion) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidVersion.getMessage());
+        }
+    }
+
+    @PostMapping(path = "/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public MessagePublishedResponse publish(@Valid @RequestBody CorrelationRequest request) {
+        return instanceService.publishMessage(command(request));
+    }
+
+    @PostMapping(path = "/messages/start", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public MessagePublishedResponse publishStart(@Valid @RequestBody CorrelationRequest request) {
+        return instanceService.publishStartMessage(command(request));
+    }
+
+    private static CorrelateMessageCommand command(CorrelationRequest request) {
+        checkSize(request.incomingMessage());
+        if (request.ttlSeconds() > Long.MAX_VALUE / 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "TTL too large");
+        }
+        return new CorrelateMessageCommand(request.correlationKey(),
+                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage());
+    }
+
+    private static void checkSize(MessageRequest message) {
+        if (message.payload().getBytes(StandardCharsets.UTF_8).length > 262_144) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Payload exceeds 256 KiB");
         }
     }
 }

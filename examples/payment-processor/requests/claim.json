@@ -1,0 +1,12 @@
+{
+  "workflowName": "claim-validation",
+  "incomingMessage": {
+    "messageId": "claim-001",
+    "messageName": "claimReceived",
+    "payload": "{\"claimId\":\"C001\"}",
+    "attributes": {
+      "tenantId": "ACME",
+      "revision": 2
+    }
+  }
+}

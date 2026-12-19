@@ -1,5 +1,6 @@
 package com.yogish.camunda.common.tracing;
 
+import com.yogish.camunda.common.model.*;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.context.Context;
@@ -9,15 +10,14 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
-import java.util.HashMap;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkflowTracingTest {
 
     @Test
-    void propagatesAcrossIndependentSdksAndPreservesContextAfterEventMerge() {
+    void propagatesAcrossIndependentSdks() {
         InMemorySpanExporter starterSpans = InMemorySpanExporter.create();
         InMemorySpanExporter workerSpans = InMemorySpanExporter.create();
         try (SdkTracerProvider starterProvider = SdkTracerProvider.builder()
@@ -30,17 +30,12 @@ class WorkflowTracingTest {
                     .setTracerProvider(workerProvider).build());
 
             Span producer = starter.startSpan("start", SpanKind.CLIENT, Context.root());
-            Map<String, Object> variables = new HashMap<>();
+            WorkflowContext variables;
             try (Scope scope = producer.makeCurrent()) {
-                variables.put(WorkflowTracing.WORKFLOW_CONTEXT, starter.createWorkflowContext());
+                variables = starter.createWorkflowContext();
             } finally {
                 producer.end();
             }
-            // Same top-level merge contract as an intermediate message containing only eventMessage.
-            Object original = variables.get(WorkflowTracing.WORKFLOW_CONTEXT);
-            variables.putAll(Map.of("eventMessage", Map.of("payload", "second event")));
-            assertEquals(original, variables.get(WorkflowTracing.WORKFLOW_CONTEXT));
-
             Context parent = worker.extractWorkflowContext(variables);
             Span consumer = worker.startSpan("worker", SpanKind.CONSUMER, parent);
             try (Scope scope = consumer.makeCurrent()) {
@@ -70,9 +65,8 @@ class WorkflowTracingTest {
                     .setTracerProvider(provider).build());
             Span unrelated = tracing.startSpan("unrelated", SpanKind.INTERNAL, Context.root());
             try (Scope scope = unrelated.makeCurrent()) {
-                assertFalse(Span.fromContext(tracing.extractWorkflowContext(Map.of())).getSpanContext().isValid());
-                Map<String, Object> malformed = Map.of(WorkflowTracing.WORKFLOW_CONTEXT,
-                        Map.of(WorkflowTracing.TRACE_CONTEXT, Map.of("traceparent", "invalid")));
+                assertFalse(Span.fromContext(tracing.extractWorkflowContext(null)).getSpanContext().isValid());
+                WorkflowContext malformed = new WorkflowContext(new TraceContext("invalid", null));
                 assertFalse(Span.fromContext(tracing.extractWorkflowContext(malformed)).getSpanContext().isValid());
             } finally {
                 unrelated.end();

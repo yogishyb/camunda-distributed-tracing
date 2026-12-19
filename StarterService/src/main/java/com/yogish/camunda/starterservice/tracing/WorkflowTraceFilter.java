@@ -27,7 +27,9 @@ public class WorkflowTraceFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"POST".equals(request.getMethod())
-                || !request.getRequestURI().equals(request.getContextPath() + "/start");
+                || !(request.getRequestURI().equals(request.getContextPath() + "/start")
+                || request.getRequestURI().equals(request.getContextPath() + "/messages")
+                || request.getRequestURI().equals(request.getContextPath() + "/messages/start"));
     }
 
     @Override
@@ -42,9 +44,10 @@ public class WorkflowTraceFilter extends OncePerRequestFilter {
         }
 
         Context parent = tracing.extract(carrier);
-        Span span = tracing.startSpan("POST /start", SpanKind.SERVER, parent);
+        String route = request.getRequestURI().substring(request.getContextPath().length());
+        Span span = tracing.startSpan("POST " + route, SpanKind.SERVER, parent);
         span.setAttribute("http.request.method", "POST");
-        span.setAttribute("http.route", "/start");
+        span.setAttribute("http.route", route);
         response.setHeader("X-Trace-Id", span.getSpanContext().getTraceId());
         try (Scope scope = span.makeCurrent()) {
             chain.doFilter(request, response);

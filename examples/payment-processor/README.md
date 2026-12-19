@@ -4,7 +4,7 @@
 
 Open [payment-schema-registry.dmn](payment-schema-registry.dmn) in Camunda Modeler, or create a decision table manually.
 
-- Decision ID: `payment-schema-registry` (matches `worker.schema-decision-id` in DataValidatorWorker's local configuration).
+- Decision ID: `payment-schema-registry` (configured in the BPMN decisionId task header).
 - Hit policy: UNIQUE (one row per client/schema pair).
 - Input expressions: `clientCode` and `schemaId`, both string.
 - Output names: `schemaType` and `schema`, both string.
@@ -23,7 +23,9 @@ Deploy the decision to your local Camunda cluster yourself. The worker evaluates
 
 ## 2. Model your payment workflow
 
-Add a service task immediately after the start event, before payment processing. Set its job type to `data-validator` and retries to 3. A success completes the task and creates `validated: true`. A permanent validation/configuration failure fails the job with zero retries and opens an incident in Operate. It does not cancel or terminate the process instance; an operator can fix the registration or variables and resolve the incident. A transient Camunda client exception uses the normal retry budget and backoff.
+See the [scenario guide](requests/README.md) for direct starts, a message start and two catch events, parallel outputs and a second DMN using tenantId and revision. Follow the [worker contract](../../design-discussion/contract.md) for the required workerInput, decisionId, workerOutputName and result mappings.
+
+Add a service task immediately after the start event, before payment processing. Set its job type to `data-validator` and retries to 3. A success completes the task and sets `workerOutputData.validation.valid` to true. A permanent validation/configuration failure fails the job with zero retries and opens an incident in Operate. It does not cancel or terminate the process instance; an operator can fix the registration or variables and resolve the incident. A transient Camunda client exception uses the normal retry budget and backoff.
 
 The existing [data-processing example](../../processes/data-processing.bpmn) also contains this task and can be used for a smoke test. The [PAYMENT_PROCESSOR model](../../CamundaModeler/FORMS/PAYMENT_PROCESSOR.bpmn) is left untouched for your design. Insert the validation task before its gateway when you are ready to deploy it.
 
@@ -38,7 +40,7 @@ Deploy a BPMN process of your choice with the validation task, then call the sta
 
 ```bash
 curl -fS http://localhost:8080/start-service/start \
-  -F workflowName=PAYMENT_PROCESSOR \
+  -F workflowName=data-processing \
   -F workflowVersion=LATEST \
   -F clientCode=CLIENT-A \
   -F schemaId=PAYMENT-V1 \

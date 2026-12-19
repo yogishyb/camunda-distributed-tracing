@@ -1,0 +1,121 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda">
+  <process id="parallel-results" isExecutable="true">
+    <startEvent id="Start" name="">
+      <outgoing>F0</outgoing>
+    </startEvent>
+    <serviceTask id="Validate" name="data-validator">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-validator" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="validation"/>
+          <zeebe:header key="decisionId" value="payment-schema-registry"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: messageData.paymentReceived.payload, lookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerInput"/>
+          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F0</incoming>
+      <outgoing>F1</outgoing>
+    </serviceTask>
+    <parallelGateway id="Split" name="">
+      <incoming>F1</incoming>
+      <outgoing>F2</outgoing>
+      <outgoing>F3</outgoing>
+    </parallelGateway>
+    <serviceTask id="A" name="data-transformer">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3"/>
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="first"/>
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
+          <zeebe:output source="=result.first" target="workerOutputData.first"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F2</incoming>
+      <outgoing>F4</outgoing>
+    </serviceTask>
+    <serviceTask id="B" name="data-transformer">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3"/>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: messageData.paymentReceived.payload }" target="workerInput"/>
+          <zeebe:output source="=result.data_transformer_B" target="workerOutputData.data_transformer_B"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F3</incoming>
+      <outgoing>F5</outgoing>
+    </serviceTask>
+    <parallelGateway id="Join" name="">
+      <incoming>F4</incoming>
+      <incoming>F5</incoming>
+      <outgoing>F6</outgoing>
+    </parallelGateway>
+    <endEvent id="Done" name="">
+      <incoming>F6</incoming>
+    </endEvent>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate"/>
+    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Split"/>
+    <sequenceFlow id="F2" sourceRef="Split" targetRef="A"/>
+    <sequenceFlow id="F3" sourceRef="Split" targetRef="B"/>
+    <sequenceFlow id="F4" sourceRef="A" targetRef="Join"/>
+    <sequenceFlow id="F5" sourceRef="B" targetRef="Join"/>
+    <sequenceFlow id="F6" sourceRef="Join" targetRef="Done"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="parallel-results">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="52" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
+        <dc:Bounds x="170" y="122" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_di" bpmnElement="Split">
+        <dc:Bounds x="355" y="135" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_di" bpmnElement="A">
+        <dc:Bounds x="490" y="32" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B_di" bpmnElement="B">
+        <dc:Bounds x="490" y="212" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_di" bpmnElement="Join">
+        <dc:Bounds x="695" y="135" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
+        <dc:Bounds x="832" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
+        <di:waypoint x="88" y="160"/>
+        <di:waypoint x="170" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
+        <di:waypoint x="290" y="160"/>
+        <di:waypoint x="355" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge2" bpmnElement="F2">
+        <di:waypoint x="405" y="160"/>
+        <di:waypoint x="490" y="70"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge3" bpmnElement="F3">
+        <di:waypoint x="405" y="160"/>
+        <di:waypoint x="490" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge4" bpmnElement="F4">
+        <di:waypoint x="610" y="70"/>
+        <di:waypoint x="695" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge5" bpmnElement="F5">
+        <di:waypoint x="610" y="250"/>
+        <di:waypoint x="695" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge6" bpmnElement="F6">
+        <di:waypoint x="745" y="160"/>
+        <di:waypoint x="832" y="160"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

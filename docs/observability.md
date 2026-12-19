@@ -40,7 +40,7 @@ Open [Jaeger](http://localhost:16686), choose service `webhook-service`, and sea
 ## What remains to build
 
 - Verify the implemented three-worker workflow against a running Camunda cluster and Jaeger.
-- Extend tracing to future Kafka ingestion and message-catch publication.
+- Extend tracing to future Kafka ingestion and explicit callback span links.
 - Decide how to correlate long-running workflows and human tasks.
 - Add production exporter, access control, retention and sampling configuration.
 
