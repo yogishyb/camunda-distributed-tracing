@@ -1,0 +1,36 @@
+# 1. Force remove all running and stopped containers
+docker ps -aq | while read -r id; do
+    docker rm -f "$id"
+done
+
+# 2. Prune all containers
+docker container prune -f
+
+# 3. Remove all images
+docker image prune -a -f
+
+# 4. Remove all volumes (named and anonymous)
+docker volume prune -a -f
+
+# 5. Remove all unused networks
+docker network prune -f
+
+# 6. Remove all build caches
+docker builder prune -a -f
+docker buildx prune -a -f
+
+# 7. Perform complete system prune
+docker system prune -a --volumes -f
+
+# 8. Reclaim Docker Desktop disk space on macOS
+docker run --rm --privileged --pid=host docker/desktop-reclaim-space
+
+# 9. Remove the reclaim-space helper image
+docker image prune -a -f
+
+# 10. Verify cleanup
+docker ps -a
+docker images
+docker volume ls
+docker network ls
+docker system df

@@ -1,0 +1,6 @@
+rootProject.name = 'camunda-distributed-tracing'
+
+
+
+
+include 'StarterService'

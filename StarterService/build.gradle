@@ -1,0 +1,34 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
+dependencies {
+
+
+
+    implementation platform(
+            org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+    )
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    implementation enforcedPlatform(
+            'io.opentelemetry:opentelemetry-bom:1.47.0'
+    )
+
+    implementation platform(
+            'io.opentelemetry:opentelemetry-bom:1.47.0'
+    )
+
+    implementation 'io.opentelemetry:opentelemetry-api'
+    implementation 'io.opentelemetry:opentelemetry-sdk'
+    implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
+}
+
+bootJar {
+    enabled = true
+}
+
+jar {
+    enabled = false
+}
