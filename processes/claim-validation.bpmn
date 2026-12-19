@@ -1,27 +1,25 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda">
-  <process id="claim-validation" isExecutable="true">
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda" exporter="Camunda Modeler" exporterVersion="5.52.0">
+  <process id="CLAIM_VALIDATION_WF" name="CLAIM_VALIDATION_WF" isExecutable="true">
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.claimReceived"/>
-          <zeebe:output source="=workflowContext" target="workflowContext"/>
-          <zeebe:output source="={}" target="workerOutputData"/>
-          <zeebe:output source="={}" target="decisions"/>
+          <zeebe:output source="=ingestionMessage" target="messageData.CLAIM_RECEIVED_MESSAGE" />
+          <zeebe:output source="=workflowContext" target="workflowContext" />
         </zeebe:ioMapping>
       </extensionElements>
       <outgoing>F0</outgoing>
     </startEvent>
     <serviceTask id="Validate" name="data-validator">
       <extensionElements>
-        <zeebe:taskDefinition type="data-validator" retries="3"/>
+        <zeebe:taskDefinition type="data-validator" retries="3" />
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="validation"/>
-          <zeebe:header key="decisionId" value="claim-schema-registry"/>
+          <zeebe:header key="workerOutputName" value="validation" />
+          <zeebe:header key="decisionId" value="claim-schema-registry" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payloadToValidate: messageData.claimReceived.payload, dmnLookupParameters: { tenantId: messageData.claimReceived.attributes.tenantId, revision: messageData.claimReceived.attributes.revision } }" target="workerConfig"/>
-          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+          <zeebe:input source="={ payloadToValidate: messageData.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { tenantId: messageData.CLAIM_RECEIVED_MESSAGE.attributes.tenantId, revision: messageData.CLAIM_RECEIVED_MESSAGE.attributes.revision } }" target="workerConfig" />
+          <zeebe:output source="=result.validation" target="workerOutputData.validation" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -30,27 +28,27 @@
     <endEvent id="Done" name="">
       <incoming>F1</incoming>
     </endEvent>
-    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate"/>
-    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Done"/>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate" />
+    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Done" />
   </process>
   <bpmndi:BPMNDiagram id="diagram">
-    <bpmndi:BPMNPlane id="plane" bpmnElement="claim-validation">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="CLAIM_VALIDATION_WF">
       <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
-        <dc:Bounds x="52" y="142" width="36" height="36"/>
+        <dc:Bounds x="152" y="142" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
-        <dc:Bounds x="170" y="122" width="120" height="76"/>
+        <dc:Bounds x="270" y="122" width="120" height="76" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
-        <dc:Bounds x="402" y="142" width="36" height="36"/>
+        <dc:Bounds x="502" y="142" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
-        <di:waypoint x="88" y="160"/>
-        <di:waypoint x="170" y="160"/>
+        <di:waypoint x="188" y="160" />
+        <di:waypoint x="270" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
-        <di:waypoint x="290" y="160"/>
-        <di:waypoint x="402" y="160"/>
+        <di:waypoint x="390" y="160" />
+        <di:waypoint x="502" y="160" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
