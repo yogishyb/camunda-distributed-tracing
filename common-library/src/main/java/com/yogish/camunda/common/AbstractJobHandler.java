@@ -9,9 +9,12 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.util.Assert;
 
 public abstract class AbstractJobHandler implements JobHandler {
+    private final Logger log = LoggerFactory.getLogger(getClass());
     private final CamundaClient client;
     private final String jobType;
     private JobWorker worker;
@@ -26,6 +29,7 @@ public abstract class AbstractJobHandler implements JobHandler {
     public final synchronized void registerWorker() {
         if (worker == null) {
             worker = client.newWorker().jobType(jobType).handler(this).open();
+            log.info("Registered worker for job type {}", jobType);
         }
     }
 
@@ -34,6 +38,7 @@ public abstract class AbstractJobHandler implements JobHandler {
         if (worker != null) {
             worker.close();
             worker = null;
+            log.info("Closed worker for job type {}", jobType);
         }
     }
 
@@ -43,6 +48,7 @@ public abstract class AbstractJobHandler implements JobHandler {
         try {
             output = doWork(job);
         } catch (Exception failure) {
+            log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
             client.newFailCommand(job.getKey())
                     .retries(Math.max(0, job.getRetries() - 1))
                     .retryBackoff(Duration.ofSeconds(5))

@@ -59,6 +59,7 @@ subprojects {
         dependencies {
             api 'io.camunda:camunda-client-java:8.10.5'
             api 'org.springframework:spring-context'
+            api 'org.slf4j:slf4j-api'
             implementation 'jakarta.annotation:jakarta.annotation-api'
         }
         return
