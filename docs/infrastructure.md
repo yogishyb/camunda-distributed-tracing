@@ -96,3 +96,11 @@ docker compose -f Infrastructure/docker-compose.yml logs --tail=200 otel-collect
 ## Security and exposure
 
 Ports written as `"9200:9200"`, `"5601:5601"`, `"4317:4317"`, `"4318:4318"`, and `"16686:16686"` have no explicit host bind IP and usually publish on all interfaces. For localhost-only experiments, consider changing them to `"127.0.0.1:HOST:CONTAINER"`. Do not expose unauthenticated Elasticsearch publicly. See [networking](networking.md).
+
+## Automated Camunda administrator
+
+Compose initializes the user `demo` with password `demo` and assigns the default admin role. Basic UI authentication is enabled; API authentication and authorization checks are disabled for isolated local development. Do not use this configuration in production.
+
+Apply changes with `docker compose -f Infrastructure/docker-compose.yml up -d camunda`. Existing persisted identity data may affect initialization; inspect logs if the user is not created. Do not delete shared Elasticsearch or Camunda volumes merely to reset a login.
+
+Reference: [Camunda 8.8 configuration properties](https://docs.camunda.io/docs/8.8/self-managed/components/orchestration-cluster/core-settings/configuration/properties/).
