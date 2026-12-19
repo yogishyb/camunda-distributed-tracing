@@ -224,6 +224,10 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 
    http://localhost:8080/start-service/swagger-ui/index.html
 
+## Workflow state transformation
+
+See the [design history, interview walkthrough and Modeler setup](docs/transformer.md). The payment-events workflow combines three messages and the validator result. [Sample JSLT and test data](examples/transformer) also cover an external validation callback.
+
 ## Inline payment mapping
 
 In processes/data-processing.bpmn select Transform. The FEEL input mapping selects

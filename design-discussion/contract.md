@@ -1,5 +1,7 @@
 # Workflow variable contract
 
+For the transformer exception, see [root mode and examples](../docs/transformer.md). Set inputMode to WORKFLOW_STATE on data-transformer to read the four roots below without workerInput. Keep output mappings in both modes.
+
 ## Data ownership
 
 The Java 21 record `WorkflowVariables` represents process state. Its fields are independent Zeebe variables. There is no fifth wrapper variable. The following example shows the state after approval, before settlement. IDs and payloads are illustrative.
@@ -60,7 +62,7 @@ In payment-events.bpmn the message start maps `=incomingMessage` to `messageData
 
 ## Worker contract
 
-1. Map one FEEL context to the task-local variable `workerInput`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
+1. By default, map one FEEL context to the task-local variable `workerInput`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
 2. The validator reads the static `decisionId` task header and passes only `workerInput.lookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.
 3. The worker returns a typed result. The shared handler wraps it in `result.<name>`. It never sends the activated input or a snapshot of the process state back.
 4. Set `workerOutputName` to a simple identifier, for example validation. When missing or blank, the handler derives jobType_elementId, replaces punctuation with underscores and prefixes an underscore if needed. Verify uniqueness after normalization. Avoid FEEL reserved words.
@@ -69,7 +71,7 @@ In payment-events.bpmn the message start maps `=incomingMessage` to `messageData
 | Task | Input | Typed output | Next reference |
 |---|---|---|---|
 | Validator | payload, lookupParameters | valid, schemaType | =workerOutputData.validation.valid |
-| Transformer | payload | transformedPayload | =workerOutputData.transformation.transformedPayload |
+| Transformer | MAPPED_INPUT payload or WORKFLOW_STATE with no input mapping | transformedPayload | =workerOutputData.transformation.transformedPayload |
 | Notification | payload from transformer | status | =workerOutputData.notification.status |
 
 The examples use one small output per job to avoid stale full-map writes. Native nested targets preserve sibling fields. Parallel branches writing the same slot still conflict. Test the deployed engine with parallel-results.bpmn and both completion orders. Each loop iteration writing the same path replaces the previous result. History needs a separate design.

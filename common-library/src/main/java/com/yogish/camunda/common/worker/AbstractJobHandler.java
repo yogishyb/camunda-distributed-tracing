@@ -81,7 +81,8 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         }
     }
 
-    private I readInput(JobVariables variables) {
+    /** Workers may opt into a different input contract while keeping completion and tracing shared. */
+    protected I readInput(ActivatedJob job, JobVariables variables, WorkerContext context) {
         if (variables == null || variables.workerInput() == null || !variables.workerInput().isObject()) {
             throw new NonRetryableJobException("Missing workerInput mapping");
         }
@@ -98,7 +99,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             Map<String, String> headers = job.getCustomHeaders();
             String name = WorkerOutputResolver.resolve(headers.get("workerOutputName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
-            O result = doWork(readInput(variables), context);
+            O result = doWork(readInput(job, variables, context), context);
             output = new WorkerResult<>(Map.of(name, result));
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);

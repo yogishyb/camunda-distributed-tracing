@@ -118,6 +118,7 @@ project(':DataValidatorWorker') {
 }
 
 project(':DataTransformerWorker') {
+    sourceSets.test.resources.srcDir rootProject.file('examples/transformer')
     dependencies {
         implementation 'com.schibsted.spt.data:jslt:0.1.14'
     }

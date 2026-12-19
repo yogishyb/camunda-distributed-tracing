@@ -1,0 +1,19 @@
+def payload(value)
+  if (is-string($value)) from-json($value) else $value
+
+let payment = payload(.messageData.paymentReceived.payload)
+let approval = payload(.messageData.paymentApproved.payload)
+let settlement = payload(.messageData.paymentSettled.payload)
+
+if ($payment.paymentId == null or $payment.amount == null or
+    $approval.status == null or $settlement.status == null or
+    .workerOutputData.validation.valid != true)
+  error("Missing or invalid payment data")
+else {
+  "transactionId": $payment.paymentId,
+  "amount": $payment.amount,
+  "approval": $approval.status,
+  "settlement": $settlement.status,
+  "validated": .workerOutputData.validation.valid,
+  "notification": "Payment " + $payment.paymentId + " is " + $settlement.status
+}
