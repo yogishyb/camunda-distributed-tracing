@@ -3,7 +3,6 @@
   "ttlSeconds": 120,
   "incomingMessage": {
     "messageId": "set-001",
-    "messageName": "paymentSettled",
     "payload": "{\"status\":\"SETTLED\"}",
     "attributes": {}
   }

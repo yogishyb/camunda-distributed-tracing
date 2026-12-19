@@ -50,13 +50,14 @@ InboundMessage has String messageId, messageName, contentType and payload, a Map
 
 | POST under /start-service | Request | Zeebe operation | Response |
 |---|---|---|---|
-| /start | Multipart payment DTO or JSON StartRequest | Create an instance directly with WorkflowVariables and the requested version or latest | 200 with instanceId and resolved version |
+| /start/file | Multipart payment DTO | Create an instance directly with the uploaded payment | 200 with instanceId and resolved version |
+| /start | JSON StartRequest | Create an instance directly with WorkflowVariables and the requested version or latest | 200 with instanceId and resolved version |
 | /messages/start | JSON CorrelationRequest | Publish MessageStartVariables with incomingMessage and workflowContext | 202 with messageId and messageKey |
-| /messages | JSON CorrelationRequest | Publish MessageVariables with incomingMessage alone | 202 with messageId and messageKey |
+| /messages/approval or /messages/settlement | JSON CorrelationRequest | Publish MessageVariables with incomingMessage alone | 202 with messageId and messageKey |
 
-The HTTP entry points return X-Trace-Id. A direct start writes the message under its supplied messageName. Multipart defaults to paymentReceived. Use the JSON endpoint for arbitrary attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.
+The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. The server sets it internally from the ingestion section of application-local.yml. Both direct start formats use the workflow ID, with paymentReceived for data-processing and parallel-results, claimReceived for claim-validation and startMessage for unconfigured workflows. The three publication routes select message-start, approval and settlement respectively. Match these settings to your BPMN subscriptions. Use the JSON endpoint for arbitrary attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.
 
-Both publication routes use Zeebe's publish command. The configured name and correlation key determine the subscription. The endpoint path alone cannot constrain which process receives a publication. Choose unambiguous names and keys, including across versions and processes. The platform adds no workflow prefix. An acknowledgement only confirms publication. Zero TTL requires an active subscription, while positive TTL permits buffering. Use fresh message IDs for new events. Message IDs alone do not guarantee permanent deduplication.
+All publication routes use Zeebe's publish command. The configured name and correlation key determine the subscription. The endpoint path alone cannot constrain which process receives a publication. Choose unambiguous names and keys, including across versions and processes. The platform adds no workflow prefix. An acknowledgement only confirms publication. Zero TTL requires an active subscription, while positive TTL permits buffering. Use fresh message IDs for new events. Message IDs alone do not guarantee permanent deduplication.
 
 In payment-events.bpmn the message start maps `=incomingMessage` to `messageData.paymentReceived`, forwards workflowContext and initializes workerOutputData and decisions with `={}`. The two catches map `=incomingMessage` to `messageData.paymentApproved` and `messageData.paymentSettled`. The BPMN target is the internal reference for subsequent FEEL expressions. It can differ from the external subscription name. A future modeler can display the internal reference and generate this mapping. A repeated write to one slot replaces the previous value. Choose distinct slots for independent events.
 
@@ -92,6 +93,6 @@ The examples use one small output per job to avoid stale full-map writes. Native
 
 ## Deployment considerations
 
-The multipart API remains available. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.
+Multipart uploads moved to `/start/file`. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.
 
 [Run the scenarios](../examples/payment-processor/requests/README.md) · [Tracing details](../docs/distributed-tracing.md) · [Camunda variable mappings](https://docs.camunda.io/docs/components/concepts/variables/)

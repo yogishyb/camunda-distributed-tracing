@@ -10,10 +10,9 @@ import java.util.Map;
 import java.util.UUID;
 
 public record MessageRequest(@Size(max = 128) String messageId,
-                             @NotBlank @Size(max = 128) String messageName,
                              @NotBlank String payload,
                              @Size(max = 64) Map<@NotBlank String, @NotNull JsonNode> attributes) {
-    public InboundMessage toMessage() {
+    public InboundMessage toMessage(String messageName) {
         String id = messageId == null || messageId.isBlank() ? UUID.randomUUID().toString() : messageId.strip();
         return new InboundMessage(id, messageName.strip(), "application/json", payload, attributes, Instant.now());
     }

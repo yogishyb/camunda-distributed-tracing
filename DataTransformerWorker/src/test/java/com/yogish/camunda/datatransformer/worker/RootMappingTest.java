@@ -93,9 +93,11 @@ class RootMappingTest {
         assertEquals(fixture("settlement.jslt"), headers.get("mappingExpression"));
         var state = json.createObjectNode();
         var messages = state.putObject("messageData");
-        for (String name : new String[]{"message-start", "approval", "settlement"}) {
-            var message = json.readTree(fixture(name + ".json")).required("incomingMessage");
-            messages.set(message.required("messageName").asText(), message);
+        Map<String, String> slots = Map.of("message-start", "paymentReceived",
+                "approval", "paymentApproved", "settlement", "paymentSettled");
+        for (String name : slots.keySet()) {
+            JsonNode message = json.readTree(fixture(name + ".json")).required("incomingMessage");
+            messages.set(slots.get(name), message);
         }
         state.putObject("workerOutputData").putObject("validation").put("valid", true);
         execute(state, headers);

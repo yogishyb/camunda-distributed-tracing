@@ -11,3 +11,13 @@ camunda:
 observability:
   tracing:
     otlp-endpoint: http://localhost:4318/v1/traces
+
+ingestion:
+  default-start: startMessage
+  workflows:
+    data-processing: paymentReceived
+    parallel-results: paymentReceived
+    claim-validation: claimReceived
+  message-start: paymentReceived
+  approval: paymentApproved
+  settlement: paymentSettled

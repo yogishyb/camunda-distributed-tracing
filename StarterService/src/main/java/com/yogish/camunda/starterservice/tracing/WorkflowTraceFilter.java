@@ -28,7 +28,9 @@ public class WorkflowTraceFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"POST".equals(request.getMethod())
                 || !(request.getRequestURI().equals(request.getContextPath() + "/start")
-                || request.getRequestURI().equals(request.getContextPath() + "/messages")
+                || request.getRequestURI().equals(request.getContextPath() + "/start/file")
+                || request.getRequestURI().equals(request.getContextPath() + "/messages/approval")
+                || request.getRequestURI().equals(request.getContextPath() + "/messages/settlement")
                 || request.getRequestURI().equals(request.getContextPath() + "/messages/start"));
     }
 

@@ -25,14 +25,14 @@ class InstanceControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, TestRouting.ROUTES)).build();
     }
 
     @Test
     void forwardsMultipartRequestAsServiceCommand() throws Exception {
         String payload = "{\"name\":\"café\"}";
         when(service.startInstance(any())).thenReturn(new InstanceStartResponseDto("123", "PAYMENT_PROCESSOR", 1));
-        mvc.perform(multipart("/start")
+        mvc.perform(multipart("/start/file")
                 .file(new MockMultipartFile("payloadFile", "payment.json", "application/json",
                         payload.getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("workflowVersion", "LATEST")
@@ -49,33 +49,59 @@ class InstanceControllerTest {
     @Test
     void acceptsGenericInputsWithoutPaymentFields() throws Exception {
         mvc.perform(post("/start").contentType("application/json").content("""
-                {"workflowName":"insurance","incomingMessage":{"messageName":"claim",
+                {"workflowName":"insurance","incomingMessage":{
                  "payload":"{}","attributes":{"tenantId":"ACME","revision":2}}}
                 """)).andExpect(status().isOk());
         verify(service).startInstance(argThat(command ->
+                command.incomingMessage().messageName().equals("startMessage") &&
                 command.incomingMessage().attributes().get("revision").intValue() == 2));
     }
 
     @Test
     void acceptsMessagesWithoutPromisingCorrelation() throws Exception {
         when(service.publishMessage(any())).thenReturn(new MessagePublishedResponse("m", "25"));
-        mvc.perform(post("/messages").contentType("application/json").content("""
-                {"correlationKey":"p1","incomingMessage":{"messageId":"m","messageName":"approval","payload":"{}"}}
+        mvc.perform(post("/messages/approval").contentType("application/json").content("""
+                {"correlationKey":"p1","incomingMessage":{"messageId":"m","payload":"{}"}}
                 """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.messageKey").value("25"));
-        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()));
+        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()
+                && command.incomingMessage().messageName().equals("paymentApproved")));
+    }
+
+    @Test
+    void selectsServerRoutesForStartAndSettlement() throws Exception {
+        String body = """
+                {"correlationKey":"p1","incomingMessage":{"payload":"{}"}}
+                """;
+        mvc.perform(post("/messages/start").contentType("application/json").content(body))
+                .andExpect(status().isAccepted());
+        mvc.perform(post("/messages/settlement").contentType("application/json").content(body))
+                .andExpect(status().isAccepted());
+        verify(service).publishStartMessage(argThat(command ->
+                command.incomingMessage().messageName().equals("paymentReceived")));
+        verify(service).publishMessage(argThat(command ->
+                command.incomingMessage().messageName().equals("paymentSettled")));
     }
 
     @Test
     void rejectsInvalidCorrelation() throws Exception {
-        mvc.perform(post("/messages").contentType("application/json").content("""
-                {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"messageName":"approval","payload":"{}"}}
+        mvc.perform(post("/messages/approval").contentType("application/json").content("""
+                {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"payload":"{}"}}
                 """)).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
 
     @Test
+    void rejectsRequestsSentToTheWrongStartRoute() throws Exception {
+        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[]{1})))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(post("/start/file").contentType("application/json").content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void rejectsMissingSchemaId() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
@@ -84,7 +110,7 @@ class InstanceControllerTest {
     @Test
     void mapsInvalidVersionToBadRequest() throws Exception {
         when(service.startInstance(any())).thenThrow(new InvalidWorkflowVersionException());
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1").param("workflowVersion", "0"))
                 .andExpect(status().isBadRequest());
@@ -92,7 +118,7 @@ class InstanceControllerTest {
 
     @Test
     void rejectsInvalidUtf8() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[]{(byte) 0xff}))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[]{(byte) 0xff}))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1"))
                 .andExpect(status().isBadRequest());
@@ -101,7 +127,7 @@ class InstanceControllerTest {
 
     @Test
     void rejectsOversizedFile() throws Exception {
-        mvc.perform(multipart("/start").file(new MockMultipartFile("payloadFile", new byte[262_145]))
+        mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[262_145]))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A")
                 .param("schemaId", "PAYMENT-V1"))
                 .andExpect(status().isPayloadTooLarge());

@@ -14,10 +14,6 @@ public class StartInstanceDto {
 
     @NotBlank
     @Size(max = 128)
-    private String messageName = "paymentReceived";
-
-    @NotBlank
-    @Size(max = 128)
     private String clientCode;
 
     @NotBlank
