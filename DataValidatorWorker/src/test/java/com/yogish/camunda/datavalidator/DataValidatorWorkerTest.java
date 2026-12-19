@@ -1,7 +1,9 @@
 package com.yogish.camunda.datavalidator;
 
-import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.datavalidator.schema.*;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.opentelemetry.api.OpenTelemetry;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
 import java.util.Map;
@@ -12,7 +14,7 @@ import static org.mockito.Mockito.*;
 class DataValidatorWorkerTest {
     private final DmnSchemaRegistry registry = mock(DmnSchemaRegistry.class);
     private final DataValidatorWorker worker = new DataValidatorWorker(mock(CamundaClient.class),
-            "data-validator", registry, new SchemaValidatorFactory(new JsonSchemaValidator()));
+            "data-validator", registry, new SchemaValidatorFactory(new JsonSchemaValidator()), new WorkflowTracing(OpenTelemetry.noop()));
     private final ActivatedJob job = mock(ActivatedJob.class);
 
     @Test

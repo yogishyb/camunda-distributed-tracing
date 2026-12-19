@@ -2,7 +2,7 @@ package com.yogish.camunda.datavalidator.schema;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.command.EvaluateDecisionCommandStep1.EvaluateDecisionCommandStep2;
 import io.camunda.client.api.response.EvaluateDecisionResponse;

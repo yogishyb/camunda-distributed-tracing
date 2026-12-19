@@ -1,10 +1,12 @@
 package com.yogish.camunda.datavalidator;
 
-import com.yogish.camunda.common.AbstractJobHandler;
-import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.common.worker.AbstractJobHandler;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
 import com.yogish.camunda.datavalidator.schema.DmnSchemaRegistry;
 import com.yogish.camunda.datavalidator.schema.RegisteredSchema;
 import com.yogish.camunda.datavalidator.schema.SchemaValidatorFactory;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.opentelemetry.api.trace.SpanKind;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
 import java.util.Map;
@@ -17,8 +19,8 @@ public class DataValidatorWorker extends AbstractJobHandler {
     private final SchemaValidatorFactory validators;
 
     public DataValidatorWorker(CamundaClient client, @Value("${worker.job-type}") String jobType,
-                               DmnSchemaRegistry registry, SchemaValidatorFactory validators) {
-        super(client, jobType);
+                               DmnSchemaRegistry registry, SchemaValidatorFactory validators, WorkflowTracing tracing) {
+        super(client, jobType, tracing);
         this.registry = registry;
         this.validators = validators;
     }
@@ -29,8 +31,10 @@ public class DataValidatorWorker extends AbstractJobHandler {
         String clientCode = requiredString(variables, "clientCode", 128);
         String schemaId = requiredString(variables, "schemaId", 128);
         String payload = requiredString(variables, "payload", 262_144);
-        RegisteredSchema schema = registry.lookup(clientCode, schemaId, job.getTenantId());
-        validators.getValidator(schema.schemaType()).validate(payload, schema.schema());
+        RegisteredSchema schema = tracing().inSpan("dmn.schema.lookup", SpanKind.CLIENT,
+                () -> registry.lookup(clientCode, schemaId, job.getTenantId()));
+        tracing().inSpan("json.schema.validate", SpanKind.INTERNAL,
+                () -> validators.getValidator(schema.schemaType()).validate(payload, schema.schema()));
         return Map.of("validated", true);
     }
 

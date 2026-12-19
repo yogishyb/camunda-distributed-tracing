@@ -1,4 +1,4 @@
-package com.yogish.camunda.common;
+package com.yogish.camunda.common.exception;
 
 /** A permanent job failure. The message must be safe to expose in Operate. */
 public class NonRetryableJobException extends RuntimeException {

@@ -138,7 +138,6 @@ Use Compose service names and **container ports**, not host-published ports or l
 | Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
-| OTel Collector | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
 | Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
 | Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
@@ -173,32 +172,35 @@ unzip -p StarterService/build/libs/StarterService-1.0.0.jar META-INF/MANIFEST.MF
 
 These custom `buildSnapshot` and `buildRelease` tasks **package** applications but do **not** run tests; use `./gradlew test` separately. `buildRelease` does not remove previously built snapshot JARs; use `clean` to distinguish fresh outputs. See [Gradle guide](docs/gradle.md).
 
-### Telemetry flow as currently configured
+### Distributed tracing
+
+All four applications now use the common library's OpenTelemetry SDK and send OTLP/HTTP spans to the local Collector. The starter injects W3C trace context into the reserved `workflowContext` process variable. Each worker restores that context before running its business logic.
 
 ```text
-StarterService (manual demo: WebhookTracingDemo)
+StarterService + three worker applications
      | OTLP/HTTP: localhost:4318/v1/traces
      v
 OpenTelemetry Collector
-     |-----> Elasticsearch (OTel-format traces, logs, metrics)
+     |-----> debug exporter
      |-----> Jaeger OTLP ingestion
                      |
                      v
-                Elasticsearch (Jaeger storage format)
+                Elasticsearch (Jaeger storage)
                      ^
                      |
                  Jaeger Query UI
 ```
 
-**Important:** The checked-in collector config currently exports traces to **both** Elasticsearch and Jaeger, so data is stored in two formats. Jaeger does **not** automatically read the Collector Elasticsearch export's indices; it uses its own storage schema. The standalone demo creates simulated webhook spans; it is not yet a multi-service Camunda process.
+Add `-i` to the start request above to see the `X-Trace-Id` response header. Use that ID in Jaeger to find the workflow spans. See the [distributed tracing implementation guide](docs/distributed-tracing.md) for the context contract, lifecycle, failure behavior, and local verification steps.
 
-To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTracingDemo` from your IDE with the infrastructure running. The source hard-codes `http://localhost:4318/v1/traces`, which is appropriate when Java runs directly on the Mac (but not unmodified inside a container). See [Observability](docs/observability.md).
+The standalone `WebhookTracingDemo` remains available for experimenting with manual spans independently of the workflow.
 
 ## Detailed documentation
 
 - [Infrastructure and operations](docs/infrastructure.md) — start order, health, persistence, logs, cleanup, troubleshooting.
 - [Networking and IP addressing](docs/networking.md) — `localhost`, `127.0.0.1`, `127.0.0.2`, `0.0.0.0`, Docker DNS, ports, troubleshooting.
-- [Observability and tracing](docs/observability.md) — actual collector pipelines, Jaeger, Elasticsearch, testing.
+- [Observability and tracing](docs/observability.md) — collector pipelines, Jaeger, Elasticsearch, testing.
+- [Distributed tracing implementation](docs/distributed-tracing.md) — shared packages, W3C propagation, review and verification guide.
 - [Gradle multi-module project](docs/gradle.md) — wrapper, project layout, Boot JAR packaging, snapshot vs release.
 
 ## Roadmap
@@ -206,7 +208,7 @@ To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTra
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
 3. Extend the three-worker example to five workers.
-4. Propagate trace context across workflow/process variables with clear trust boundaries.
+4. Extend the implemented trace context propagation to future Kafka and message-catch entry points.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 

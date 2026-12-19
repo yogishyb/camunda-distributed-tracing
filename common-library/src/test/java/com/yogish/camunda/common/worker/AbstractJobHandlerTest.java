@@ -1,4 +1,8 @@
-package com.yogish.camunda.common;
+package com.yogish.camunda.common.worker;
+
+import com.yogish.camunda.common.exception.NonRetryableJobException;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.opentelemetry.api.OpenTelemetry;
 
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
@@ -15,7 +19,7 @@ class AbstractJobHandlerTest {
     private final CamundaClient client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
     private final JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
     private final ActivatedJob job = mock(ActivatedJob.class);
-    private final AbstractJobHandler handler = new AbstractJobHandler(client, "validate") {
+    private final AbstractJobHandler handler = new AbstractJobHandler(client, "validate", new WorkflowTracing(OpenTelemetry.noop())) {
         @Override
         protected Map<String, Object> doWork(ActivatedJob job) {
             if (job.getVariablesAsMap().isEmpty()) {
@@ -48,7 +52,7 @@ class AbstractJobHandlerTest {
 
     @Test
     void permanentFailureCreatesIncidentWithoutRetries() {
-        AbstractJobHandler permanent = new AbstractJobHandler(client, "validate") {
+        AbstractJobHandler permanent = new AbstractJobHandler(client, "validate", new WorkflowTracing(OpenTelemetry.noop())) {
             @Override
             protected Map<String, Object> doWork(ActivatedJob job) {
                 throw new NonRetryableJobException("JSON schema validation failed");

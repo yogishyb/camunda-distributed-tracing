@@ -1,5 +1,10 @@
-package com.yogish.camunda.common;
+package com.yogish.camunda.common.worker;
 
+import com.yogish.camunda.common.exception.NonRetryableJobException;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.context.Scope;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ActivatedJob;
 import io.camunda.client.api.worker.JobClient;
@@ -19,12 +24,14 @@ import org.springframework.util.Assert;
 public abstract class AbstractJobHandler implements JobHandler {
     private final CamundaClient client;
     private final String jobType;
+    private final WorkflowTracing tracing;
     private JobWorker worker;
 
-    protected AbstractJobHandler(CamundaClient client, String jobType) {
+    protected AbstractJobHandler(CamundaClient client, String jobType, WorkflowTracing tracing) {
         Assert.hasText(jobType, "Worker job type is required");
         this.client = client;
         this.jobType = jobType;
+        this.tracing = tracing;
     }
 
     @PostConstruct
@@ -46,26 +53,60 @@ public abstract class AbstractJobHandler implements JobHandler {
 
     @Override
     public final void handle(JobClient client, ActivatedJob job) {
+        Span span = tracing.startSpan("camunda.job." + jobType, SpanKind.CONSUMER,
+                tracing.extractWorkflowContext(job.getVariablesAsMap()));
+        span.setAttribute("camunda.job.type", jobType);
+        span.setAttribute("camunda.job.key", Long.toString(job.getKey()));
+        span.setAttribute("camunda.process.instance.key", Long.toString(job.getProcessInstanceKey()));
+        span.setAttribute("camunda.element.instance.key", Long.toString(job.getElementInstanceKey()));
+        span.setAttribute("camunda.job.retries", job.getRetries());
+
+        try (Scope scope = span.makeCurrent()) {
+            executeJob(client, job, span);
+        } catch (RuntimeException | Error failure) {
+            WorkflowTracing.recordFailure(span, failure);
+            throw failure;
+        } finally {
+            span.end();
+        }
+    }
+
+    private void executeJob(JobClient client, ActivatedJob job, Span span) {
         Map<String, Object> output;
         try {
             output = doWork(job);
+            if (output.containsKey(WorkflowTracing.WORKFLOW_CONTEXT)) {
+                throw new NonRetryableJobException("Job output cannot replace workflowContext");
+            }
         } catch (NonRetryableJobException failure) {
+            WorkflowTracing.recordFailure(span, failure);
+            span.setAttribute("camunda.job.retries.remaining", 0);
             log.warn("Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
             client.newFailCommand(job.getKey())
                     .retries(0)
                     .errorMessage(failure.getMessage())
                     .send().join();
+            span.setAttribute("camunda.job.outcome", "failed");
             return;
         } catch (Exception failure) {
+            int retries = Math.max(0, job.getRetries() - 1);
+            WorkflowTracing.recordFailure(span, failure);
+            span.setAttribute("camunda.job.retries.remaining", retries);
             log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
             client.newFailCommand(job.getKey())
-                    .retries(Math.max(0, job.getRetries() - 1))
+                    .retries(retries)
                     .retryBackoff(Duration.ofSeconds(5))
                     .errorMessage(jobType + " failed: " + failure.getClass().getSimpleName())
                     .send().join();
+            span.setAttribute("camunda.job.outcome", "failed");
             return;
         }
         client.newCompleteCommand(job.getKey()).variables(output).send().join();
+        span.setAttribute("camunda.job.outcome", "completed");
+    }
+
+    protected final WorkflowTracing tracing() {
+        return tracing;
     }
 
     protected abstract Map<String, Object> doWork(ActivatedJob job) throws Exception;

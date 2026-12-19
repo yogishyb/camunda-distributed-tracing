@@ -1,6 +1,6 @@
 package com.yogish.camunda.datavalidator.schema;
 
-import com.yogish.camunda.common.NonRetryableJobException;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
