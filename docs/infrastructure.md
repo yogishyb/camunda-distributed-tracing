@@ -6,12 +6,15 @@ All examples use the **existing** [`Infrastructure/docker-compose.yml`](../Infra
 
 | Compose service | Image | Role | Host-published ports |
 | --- | --- | --- | --- |
+| `profile-db` | `postgres:16-alpine` | Profiles, definitions and instance associations | `127.0.0.1:5433:5432` |
+| `kafka` | `confluentinc/cp-kafka:7.9.0` | Single broker with KRaft | `127.0.0.1:9092:9092` |
+| `kafbat` | `ghcr.io/kafbat/kafka-ui:v1.2.0` | Kafka administration | `127.0.0.1:8085:8080` |
 | `elasticsearch` | `docker.elastic.co/elasticsearch/elasticsearch:8.17.0` | Single-node persistent storage | `9200:9200` |
 | `elasticsearch-init` | `curlimages/curl:8.12.1` | One-shot index-template initialization | None |
 | `kibana` | `docker.elastic.co/kibana/kibana:8.17.0` | Elasticsearch UI | `5601:5601` |
 | `otel-collector` | `otel/opentelemetry-collector-contrib:0.120.0` | OTLP receive, batch, export | `4317:4317`, `4318:4318` |
 | `jaeger` | `jaegertracing/all-in-one:1.76.0` | OTLP trace ingestion, query/UI | `16686:16686` |
-| `camunda` | `camunda/camunda:8.8.0` | Camunda 8 orchestration | `127.0.0.1:26500:26500`, `127.0.0.1:8088:8080`, `127.0.0.1:9600:9600` |
+| `camunda` | `camunda/camunda:8.10.0` | Camunda 8 orchestration | `127.0.0.1:26500:26500`, `127.0.0.1:8088:8080`, `127.0.0.1:9600:9600` |
 
 These are pinned *as currently committed*, not recommendations for production. The images' compatibility and Camunda authentication/setup should be checked against their respective documentation. The repository does not yet contain a full Camunda client/workflow integration test.
 
@@ -89,7 +92,7 @@ docker compose -f Infrastructure/docker-compose.yml logs --tail=200 otel-collect
 
 **OTLP connectivity**: The Collector listens on container `0.0.0.0:4317` (gRPC) and `0.0.0.0:4318` (HTTP), which Compose publishes to the host. If Java runs on your Mac, use `localhost:4318` for the manual demo. If Java runs in another Compose container, use `otel-collector:4318`.
 
-**Camunda UI fails**: The checked-in image is Camunda 8.8.0 and its REST/UI container port 8080 is published only at `127.0.0.1:8088`. Verify the container started, inspect logs for missing config/authentication, and check its documented endpoints before assuming the URL is reachable.
+**Camunda UI fails**: The checked-in image is Camunda 8.10.0 and its REST/UI container port 8080 is published only at `127.0.0.1:8088`. Verify the container started, inspect logs for missing config/authentication, and check its documented endpoints before assuming the URL is reachable.
 
 **Elasticsearch/Jaeger failures**: Check Elasticsearch health, disk space, and memory. The Compose Elasticsearch security setting is `xpack.security.enabled=false`, suitable only for isolated local development.
 
@@ -103,4 +106,4 @@ Compose initializes the user `demo` with password `demo` and assigns the default
 
 Apply changes with `docker compose -f Infrastructure/docker-compose.yml up -d camunda`. Existing persisted identity data may affect initialization; inspect logs if the user is not created. Do not delete shared Elasticsearch or Camunda volumes merely to reset a login.
 
-Reference: [Camunda 8.8 configuration properties](https://docs.camunda.io/docs/8.8/self-managed/components/orchestration-cluster/core-settings/configuration/properties/).
+See the [local Camunda settings](../Infrastructure/docker-compose.yml) for the pinned image and authentication configuration.

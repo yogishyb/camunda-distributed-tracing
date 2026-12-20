@@ -54,7 +54,7 @@ StarterService sends a single-entry map named `connectionProfileInboundMessage` 
 |---|---|---|
 | Profile start | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | Start | `=workflowContext` | `workflowContext` |
-| Start, optional | `={}` | `workerResult` |
+| Start, optional | `={}` | `workerOutputData` |
 | Start, optional | `={}` | `decisions` |
 | Sequential message catch | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 
@@ -98,17 +98,17 @@ The payload remains a JSON string. The decision receives only the lookup paramet
 
 1. By default, map one FEEL context to the task-local variable `workerConfig`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
 2. The validator reads the static `dmnTableName` task header and passes only `workerConfig.dmnLookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model reads tenantId and numeric revision from the JSON payload using FEEL from json(). The DMN must return schemaType and schema. JSON is currently supported.
-3. The worker returns a typed result. The shared handler wraps it in `workerOutputData.<name>`. It never sends the activated input or a snapshot of the process state back.
+3. The worker returns a typed result. The shared handler wraps it in `workerResult.<name>`. It never sends the activated input or a snapshot of the process state back.
 4. Set `workerOutputKeyName` to a simple identifier, for example validation. When missing or blank, the handler derives jobType_elementId, replaces punctuation with underscores and prefixes an underscore if needed. Verify uniqueness after normalization. Avoid FEEL reserved words.
-5. Configure the BPMN output mapping from `=workerOutputData.validation` to `workerOutputData.validation`. Without this mapping the temporary result may propagate to the root. The header alone cannot change deployed BPMN. Future modeling tools can generate the source and target together. Explicit extra outputs are possible by author choice. Never map to workflowContext.
+5. Configure the BPMN output mapping from `=workerResult.validation` to `workerOutputData.validation`. Without this mapping the temporary result may propagate to the root. The header alone cannot change deployed BPMN. Future modeling tools can generate the source and target together. Explicit extra outputs are possible by author choice. Never map to workflowContext.
 
 | Task | Input | Typed output | Next reference |
 |---|---|---|---|
 | Validator | payloadToValidate, dmnLookupParameters | valid, schemaType | =workerOutputData.validation.valid |
 | Transformer | Four workflow roots, no input mapping | transformedPayload | =workerOutputData.transformation.transformedPayload |
-| Notification | payload from transformer | status | =workerOutputData.notification.status |
+| Notification | to, subject and body | status | =workerOutputData.notificationResult.status |
 
-The examples use one small output per job to avoid stale full-map writes. Native nested targets preserve sibling fields. Parallel branches writing the same slot still conflict. Test the deployed engine with parallel-results.bpmn and both completion orders. Each loop iteration writing the same path replaces the previous result. History needs a separate design.
+The examples use one small output per job to avoid stale full-map writes. Verify nested-target behavior against the deployed Zeebe version and output mapping mode. Parallel branches writing the same slot still conflict. Test the deployed engine with parallel-results.bpmn and both completion orders. Each loop iteration writing the same path replaces the previous result. History needs a separate design.
 
 ## Deployment considerations
 
