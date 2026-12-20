@@ -3,7 +3,7 @@ package com.yogish.camunda.starterservice.tracing;
 import com.yogish.camunda.common.model.MessageStartVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.starterservice.controller.InstanceController;
-import com.yogish.camunda.starterservice.controller.TestRouting;
+import com.yogish.camunda.starterservice.inbound.HttpProfiles;
 import com.yogish.camunda.starterservice.service.impl.CamundaInstanceService;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.command.CreateProcessInstanceCommandStep1.CreateProcessInstanceCommandStep3;
@@ -47,7 +47,7 @@ class StarterTracingTest {
             clearInvocations(selected);
 
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                    new InstanceController(new CamundaInstanceService(client, tracing), TestRouting.ROUTES))
+                    new InstanceController(new CamundaInstanceService(client, tracing), mock(HttpProfiles.class)))
                     .addFilters(new WorkflowTraceFilter(tracing)).build();
             MvcResult result = mvc.perform(multipart("/start/file")
                     .file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))

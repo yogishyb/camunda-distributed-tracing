@@ -27,6 +27,8 @@ For each direct start, compare X-Trace-Id against Jaeger and instanceId against 
 
 ## Message start and two intermediate messages
 
+First create and activate the [three example message profiles](../../../docs/http-profiles.md#example-profiles) named start, approval and settlement.
+
 ```bash
 post_fixture messages/start message-start
 # Wait until payment-events is waiting for paymentApproved.

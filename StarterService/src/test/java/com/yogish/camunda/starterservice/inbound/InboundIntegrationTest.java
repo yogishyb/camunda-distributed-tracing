@@ -14,6 +14,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import com.yogish.camunda.starterservice.controller.InstanceController;
+import com.yogish.camunda.starterservice.service.InstanceService;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.mockito.ArgumentCaptor;
@@ -47,7 +49,7 @@ class InboundIntegrationTest {
             kafka.afterPropertiesSet();
             var ds = pg.getPostgresDatabase();
             var flyway = Flyway.configure().dataSource(ds).load();
-            assertEquals(1, flyway.migrate().migrationsExecuted);
+            assertEquals(2, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             var store = new ProfileStore(new JdbcTemplate(ds));
             var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
@@ -59,13 +61,47 @@ class InboundIntegrationTest {
             clearInvocations(selected);
             var starter = new KafkaWorkflowStarter(client, new WorkflowTracing(OpenTelemetry.noop()));
             var listeners = new InboundListeners(store, clusters, starter);
-            var api = new InboundApi(store, listeners, clusters);
+            var http = new HttpProfiles(new JdbcTemplate(ds));
+            var api = new InboundApi(store, listeners, clusters, http);
             var mvc = MockMvcBuilders.standaloneSetup(api).build();
             try (var producer = new KafkaProducer<String,String>(
                     Map.of("bootstrap.servers",kafka.getBrokersAsString()),new StringSerializer(),new StringSerializer())) {
                 mvc.perform(post("/api/inbound/messages").contentType("application/json").content("""
                         {"name":"CLAIM_RECEIVED","version":1,"sample":{"claimId":"C001"}}
                         """)).andExpect(status().isCreated());
+                var service = mock(InstanceService.class);
+                var starts = MockMvcBuilders.standaloneSetup(new InstanceController(service, http)).build();
+                mvc.perform(post("/api/inbound/http").contentType("application/json").content("""
+                        {"name":"claims","mode":"DIRECT","messageId":1,"workflow":"claim-process","workflowVersion":2}
+                        """)).andExpect(status().isCreated());
+                starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
+                        .andExpect(status().isNotFound());
+                mvc.perform(put("/api/inbound/http/1/active").contentType("application/json").content("true"))
+                        .andExpect(status().isNoContent());
+                starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
+                        .andExpect(status().isOk());
+                verify(service).startInstance(argThat(c -> c.workflowName().equals("claim-process")
+                        && c.workflowVersion().equals("2") && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                starts.perform(multipart("/ingestion/claims").file("payloadFile", "{}".getBytes(StandardCharsets.UTF_8))
+                        .param("attributes", "{\"revision\":2}")).andExpect(status().isOk());
+                verify(service).startInstance(argThat(c -> c.incomingMessage().attributes().containsKey("revision")
+                        && c.incomingMessage().attributes().get("revision").intValue() == 2));
+                http.activate(1,false);
+                starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
+                        .andExpect(status().isNotFound());
+                for (var mode : new HttpProfiles.Mode[]{HttpProfiles.Mode.MESSAGE_START, HttpProfiles.Mode.CALLBACK}) {
+                    String alias = "test-" + mode.name();
+                    http.add(new HttpProfiles.Create(alias, mode, 1, null, null));
+                    var route = http.routes(null).stream().filter(r -> r.name().equals(alias)).findFirst().orElseThrow();
+                    http.activate(route.id(), true);
+                    starts.perform(post("/messages/" + alias).contentType("application/json").content("""
+                            {"correlationKey":"C001","incomingMessage":{"payload":"{}"}}
+                            """)).andExpect(status().isAccepted());
+                    starts.perform(post("/ingestion/" + alias).contentType("application/json").content("{}"))
+                            .andExpect(status().isBadRequest());
+                }
+                verify(service).publishStartMessage(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                verify(service).publishMessage(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
                 assertTrue(api.metadata("local").topics().contains("claims"));
                 mvc.perform(post("/api/inbound/profiles").contentType("application/json").content("""
                         {"name":"Claims","cluster":"local","topic":"claims","groupId":"claim-test",

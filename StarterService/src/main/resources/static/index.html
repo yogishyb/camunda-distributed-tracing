@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="console.css">
 <header><div class="wrap bar"><b><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#67e8cf"/><path d="M7 8h4q4 0 4 5v4q0 5 4 5h4M7 22h4q4 0 4-5v-4q0-5 4-5h4" fill="none" stroke="#112a36" stroke-width="3"/></svg>Workflow console</b><a href="http://localhost:8085" target="_blank" rel="noopener">Kafbat UI ↗</a></div></header>
 <main class="wrap">
-<nav><a href="#profiles">Connection profiles</a><a href="#messages">Message definitions</a></nav>
+<nav><a href="#profiles">Kafka profiles</a><a href="#http">HTTP profiles</a><a href="#messages">Message definitions</a></nav>
 <div class="bar title"><div><h1 id="title"></h1><p id="subtitle"></p></div><button id="create"></button></div>
 <section id="metrics"></section>
 <div class="bar tools"><input id="search" type="search" placeholder="Search" aria-label="Search"><button class="secondary" id="refresh">↻ Refresh</button></div>
@@ -22,6 +22,9 @@
 <button>Save definition</button></form>
 <form id="profileForm">
 <label>Profile name<input name="name" required maxlength="100" placeholder="Claims intake"></label>
+<label id="actionLabel" hidden>HTTP action<select id="action" name="mode">
+<option value="DIRECT">Start process</option><option value="MESSAGE_START">Publish start message</option>
+<option value="CALLBACK">Publish callback</option></select></label>
 <label>Kafka cluster<select name="cluster" id="cluster" required></select></label>
 <div class="row"><label>Topic<select name="topic" required id="topic"></select></label>
 <label>Consumer group<input name="groupId" required maxlength="200" list="groups" placeholder="Select or enter a group"></label></div>
@@ -29,7 +32,7 @@
 <label>Message definition<select name="messageId" id="definition" required></select></label>
 <div class="row"><label>BPMN process ID<input name="workflow" maxlength="200" required placeholder="kafka-intake"></label>
 <label>Workflow version<input type="number" min="1" max="2147483647" name="workflowVersion" placeholder="Latest"></label></div>
-<p>Saved inactive. A new group starts from the earliest retained record.</p>
+<p id="help">Saved inactive. A new group starts from the earliest retained record.</p>
 <button>Save profile</button></form>
 <pre id="detail" hidden></pre><p role="alert" id="error"></p>
 </dialog>

@@ -19,3 +19,5 @@ dialog::backdrop{background:#0c253963}form:not([hidden]),label,.row{display:grid
 label>*{font-weight:400;width:100%;min-width:0}textarea,pre{font:14px/1.6 monospace;background:#f5f8fa;white-space:pre-wrap;overflow-wrap:anywhere}pre{padding:16px}
 #error,#notice{color:#ac351b}#error:not(:empty),#notice:not(:empty){padding:12px 0}#list{margin-bottom:68px}
 @media(max-width:650px){.title{align-items:flex-start;flex-direction:column;margin-top:22px}h1{font-size:26px}nav{gap:16px;font-size:13px}#metrics{gap:6px}#metrics div{padding:10px;font-size:12px}.row{grid-template-columns:1fr}dialog{padding:18px}header b{font-size:15px}}
+
+[hidden]{display:none!important}nav{flex-wrap:wrap}

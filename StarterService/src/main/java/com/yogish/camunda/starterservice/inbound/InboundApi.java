@@ -17,11 +17,25 @@ class InboundApi {
     private final InboundListeners listeners;
     private final Clusters clusters;
 
-    InboundApi(ProfileStore store, InboundListeners listeners, Clusters clusters) {
+    private final HttpProfiles http;
+
+    InboundApi(ProfileStore store, InboundListeners listeners, Clusters clusters, HttpProfiles http) {
+        this.http = http;
         this.store = store;
         this.listeners = listeners;
         this.clusters = clusters;
     }
+
+    @GetMapping("/http")
+    List<HttpProfiles.Route> httpProfiles() { return http.routes(null); }
+
+    @PostMapping("/http")
+    @ResponseStatus(HttpStatus.CREATED)
+    void addHttp(@Valid @RequestBody HttpProfiles.Create profile) { http.add(profile); }
+
+    @PutMapping("/http/{id}/active")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void activateHttp(@PathVariable long id, @RequestBody boolean active) { http.activate(id, active); }
 
     @GetMapping("/clusters")
     Map<String,String> clusters() { return clusters.clusters(); }

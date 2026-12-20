@@ -13,16 +13,6 @@ observability:
   tracing:
     otlp-endpoint: http://localhost:4318/v1/traces
 
-ingestion:
-  default-start: startMessage
-  workflows:
-    data-processing: paymentReceived
-    parallel-results: paymentReceived
-    "[CLAIM_VALIDATION_WF]": CLAIM_RECEIVED_MESSAGE
-  message-start: paymentReceived
-  approval: paymentApproved
-  settlement: paymentSettled
-
 spring:
   datasource:
     url: ${PROFILE_DB_URL:jdbc:postgresql://localhost:5433/profiles}

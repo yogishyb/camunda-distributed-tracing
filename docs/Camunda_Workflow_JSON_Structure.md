@@ -8,7 +8,7 @@ Kafka and HTTP share the case-sensitive `MESSAGES_DATA` namespace. For a Kafka s
 
 ## 1. Start the workflow
 
-The HTTP request uses `incomingMessage`. The caller omits `messageName`. StarterService resolves it internally and sends the following two variables to Zeebe for both direct and message starts.
+An active HTTP profile resolves `messageName` from its linked definition. Manual starts omit that field. The example below shows the two Zeebe variables for a profile-based start. See [HTTP profiles](http-profiles.md) for request formats.
 
 ```json
 {

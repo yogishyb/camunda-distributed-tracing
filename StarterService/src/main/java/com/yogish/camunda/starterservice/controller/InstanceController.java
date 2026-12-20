@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.yogish.camunda.starterservice.config.MessageRouting;
+import com.yogish.camunda.starterservice.inbound.HttpProfiles;
 import com.yogish.camunda.starterservice.dto.CorrelationRequest;
 import com.yogish.camunda.starterservice.dto.MessageRequest;
 import com.yogish.camunda.starterservice.dto.StartInstanceDto;
@@ -28,6 +28,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,10 +44,10 @@ public class InstanceController {
             .readerFor(new TypeReference<Map<String, JsonNode>>() {});
     private final InstanceService instanceService;
 
-    private final MessageRouting routing;
+    private final HttpProfiles profiles;
 
-    public InstanceController(InstanceService instanceService, MessageRouting routing) {
-        this.routing = routing;
+    public InstanceController(InstanceService instanceService, HttpProfiles profiles) {
+        this.profiles = profiles;
         this.instanceService = instanceService;
     }
 
@@ -53,7 +55,11 @@ public class InstanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public InstanceStartResponseDto startFromFile(@Valid @ModelAttribute StartInstanceDto request)
             throws IOException {
-        MultipartFile file = request.getPayloadFile();
+        MessageRequest message = fileMessage(request.getPayloadFile(), request.getAttributes());
+        return createInstance(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
+    }
+
+    private static MessageRequest fileMessage(MultipartFile file, String attributes) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payloadFile is required");
         }
@@ -67,11 +73,12 @@ public class InstanceController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected UTF-8 JSON");
         }
 
-        MessageRequest message = new MessageRequest(null, payload, parseAttributes(request.getAttributes()));
-        return createInstance(new StartRequest(request.getWorkflowName(), request.getWorkflowVersion(), message));
+        return new MessageRequest(null, payload, parseAttributes(attributes));
     }
 
     private static Map<String, JsonNode> parseAttributes(String raw) {
+        if (raw.length() > 65536)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Attributes too large");
         try {
             Map<String, JsonNode> attributes = ATTRIBUTES.readValue(raw);
             if (attributes != null && attributes.size() <= 64
@@ -94,28 +101,44 @@ public class InstanceController {
         checkSize(request.incomingMessage());
         try {
             return instanceService.startInstance(new StartInstanceCommand(request.workflowName(),
-                    request.workflowVersion(), request.incomingMessage().toMessage(routing.forWorkflow(request.workflowName()))));
+                    request.workflowVersion(), request.incomingMessage().toMessage(null)));
         } catch (InvalidWorkflowVersionException invalidVersion) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidVersion.getMessage());
         }
     }
 
-    @PostMapping(path = "/messages/approval", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public MessagePublishedResponse publishApproval(@Valid @RequestBody CorrelationRequest request) {
-        return instanceService.publishMessage(command(request, routing.approval()));
+    @PostMapping(path = "/ingestion/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public InstanceStartResponseDto ingest(@PathVariable String profile, @RequestBody String payload) {
+        return startProfile(profile, new MessageRequest(null, payload, Map.of()));
     }
 
-    @PostMapping(path = "/messages/settlement", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public MessagePublishedResponse publishSettlement(@Valid @RequestBody CorrelationRequest request) {
-        return instanceService.publishMessage(command(request, routing.settlement()));
+    @PostMapping(path = "/ingestion/{profile}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public InstanceStartResponseDto ingestFile(@PathVariable String profile,
+            @RequestParam MultipartFile payloadFile, @RequestParam(defaultValue = "{}") String attributes)
+            throws IOException {
+        return startProfile(profile, fileMessage(payloadFile, attributes));
     }
 
-    @PostMapping(path = "/messages/start", consumes = MediaType.APPLICATION_JSON_VALUE)
+    private InstanceStartResponseDto startProfile(String profile, MessageRequest message) {
+        var route = profiles.resolve(profile);
+        if (route.mode() != HttpProfiles.Mode.DIRECT)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a direct start profile");
+        checkSize(message);
+        return instanceService.startInstance(new StartInstanceCommand(route.workflow(),
+                route.workflowVersion() == null ? "LATEST" : route.workflowVersion().toString(),
+                message.toMessage(route.message())));
+    }
+
+    @PostMapping(path = "/messages/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public MessagePublishedResponse publishStart(@Valid @RequestBody CorrelationRequest request) {
-        return instanceService.publishStartMessage(command(request, routing.messageStart()));
+    public MessagePublishedResponse publish(@PathVariable String profile,
+                                              @Valid @RequestBody CorrelationRequest request) {
+        var route = profiles.resolve(profile);
+        return switch (route.mode()) {
+            case MESSAGE_START -> instanceService.publishStartMessage(command(request, route.message()));
+            case CALLBACK -> instanceService.publishMessage(command(request, route.message()));
+            case DIRECT -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a message profile");
+        };
     }
 
     private static CorrelateMessageCommand command(CorrelationRequest request, String messageName) {

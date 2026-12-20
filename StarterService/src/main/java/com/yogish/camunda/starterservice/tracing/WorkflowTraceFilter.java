@@ -26,12 +26,15 @@ public class WorkflowTraceFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod())
-                || !(request.getRequestURI().equals(request.getContextPath() + "/start")
-                || request.getRequestURI().equals(request.getContextPath() + "/start/file")
-                || request.getRequestURI().equals(request.getContextPath() + "/messages/approval")
-                || request.getRequestURI().equals(request.getContextPath() + "/messages/settlement")
-                || request.getRequestURI().equals(request.getContextPath() + "/messages/start"));
+        return !"POST".equals(request.getMethod()) || route(request) == null;
+    }
+
+    private static String route(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.equals("/start") || path.equals("/start/file")) return path;
+        if (path.matches("/messages/[^/]+")) return "/messages/{profile}";
+        if (path.matches("/ingestion/[^/]+")) return "/ingestion/{profile}";
+        return null;
     }
 
     @Override
@@ -46,7 +49,7 @@ public class WorkflowTraceFilter extends OncePerRequestFilter {
         }
 
         Context parent = tracing.extract(carrier);
-        String route = request.getRequestURI().substring(request.getContextPath().length());
+        String route = route(request);
         Span span = tracing.startSpan("POST " + route, SpanKind.SERVER, parent);
         span.setAttribute("http.request.method", "POST");
         span.setAttribute("http.route", route);

@@ -14,6 +14,6 @@ public record MessageRequest(@Size(max = 128) String messageId,
                              @Size(max = 64) Map<@NotBlank String, @NotNull JsonNode> attributes) {
     public InboundMessage toMessage(String messageName) {
         String id = messageId == null || messageId.isBlank() ? UUID.randomUUID().toString() : messageId.strip();
-        return new InboundMessage(id, messageName.strip(), "application/json", payload, attributes, Instant.now());
+        return new InboundMessage(id, messageName, "application/json", payload, attributes, Instant.now());
     }
 }

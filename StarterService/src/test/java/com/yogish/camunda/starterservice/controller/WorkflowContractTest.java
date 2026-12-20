@@ -47,13 +47,14 @@ class WorkflowContractTest {
     @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
     void directStartsSendOnlyIngestionAndContext(String fixture) throws Exception {
         StartRequest request = fixture(fixture, StartRequest.class);
-        InboundMessage message = request.incomingMessage().toMessage(TestRouting.ROUTES.forWorkflow(request.workflowName()));
+        InboundMessage message = request.incomingMessage().toMessage(null);
         var variables = new MessageStartVariables(message, new WorkflowContext(
                 new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)));
         String encoded = zeebe.toJson(variables);
         assertEquals(variables, zeebe.fromJson(encoded, MessageStartVariables.class));
         JsonNode root = mapper.readTree(encoded);
         assertEquals(2, root.size());
+        assertFalse(root.required("ingestionMessage").has("messageName"));
         assertEquals(message.payload(), root.required("ingestionMessage").required("payload").textValue());
         assertTrue(root.required("workflowContext").has("traceContext"));
     }
@@ -63,9 +64,9 @@ class WorkflowContractTest {
     void onlyMessageStartCarriesContext(String fixture) throws Exception {
         CorrelationRequest request = fixture(fixture, CorrelationRequest.class);
         String name = switch (fixture) {
-            case "message-start" -> TestRouting.ROUTES.messageStart();
-            case "settlement" -> TestRouting.ROUTES.settlement();
-            default -> TestRouting.ROUTES.approval();
+            case "message-start" -> "paymentReceived";
+            case "settlement" -> "paymentSettled";
+            default -> "paymentApproved";
         };
         InboundMessage message = request.incomingMessage().toMessage(name);
         boolean start = fixture.equals("message-start");

@@ -652,20 +652,21 @@
 <td>200 with instanceId and resolved version</td>
 </tr>
 <tr>
-<td>/messages/start</td>
+<td>/messages/{profile} (message start)</td>
 <td>JSON CorrelationRequest</td>
 <td>Publish MessageStartVariables with ingestionMessage and workflowContext</td>
 <td>202 with messageId and messageKey</td>
 </tr>
 <tr class="odd">
-<td>/messages/approval or /messages/settlement</td>
+<td>/messages/{profile} (callback)</td>
 <td>JSON CorrelationRequest</td>
 <td>Publish MessageVariables with ingestionMessage alone</td>
 <td>202 with messageId and messageKey</td>
 </tr>
 </tbody>
 </table></div>
-<p>The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. The server sets it internally from the ingestion section of application-local.yml. Both direct start formats use the workflow ID for envelope metadata only, with paymentReceived for data-processing and parallel-results, CLAIM_RECEIVED_MESSAGE for CLAIM_VALIDATION_WF and startMessage for unconfigured workflows. The three publication routes select message-start, approval and settlement respectively. Match these settings to your BPMN subscriptions. For file uploads, send attributes as a JSON object in a text form field. Use {} for no attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.</p>
+<p>Create and activate HTTP profiles before using the message examples. Direct profiles accept JSON and files at /ingestion/{profile}.</p>
+<p>The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. HTTP profiles resolve message names from PostgreSQL. Manual starts omit the name. For file uploads, send attributes as a JSON object in a text form field. Use {} for no attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.</p>
 <p>All publication routes use Zeebe's publish command. The configured name and correlation key determine the subscription. The endpoint path alone cannot constrain which process receives a publication. Choose unambiguous names and keys, including across versions and processes. The platform adds no workflow prefix. An acknowledgement only confirms publication. Zero TTL requires an active subscription, while positive TTL permits buffering. Use fresh message IDs for new events. Message IDs alone do not guarantee permanent deduplication.</p>
 <p>HTTP incomingMessage becomes ingestionMessage in Zeebe. Every start event copies it to MESSAGES_DATA.paymentReceived or, for claims, MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE. The model owns the target. Direct starts can retain the original root input. Deploy the updated BPMN and starter together.</p>
 <p>In payment-events.bpmn the message start maps <code>=ingestionMessage</code> to <code>MESSAGES_DATA.paymentReceived</code>, forwards workflowContext and initializes workerOutputData and decisions with <code>={}</code>. The two catches map <code>=ingestionMessage</code> to <code>MESSAGES_DATA.paymentApproved</code> and <code>MESSAGES_DATA.paymentSettled</code>. The BPMN target is the internal reference for subsequent FEEL expressions. It can differ from the external subscription name. A future modeler can display the internal reference and generate this mapping. A repeated write to one slot replaces the previous value. Choose distinct slots for independent events.</p>
