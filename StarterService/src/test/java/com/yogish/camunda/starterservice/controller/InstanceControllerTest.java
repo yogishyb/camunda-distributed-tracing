@@ -6,6 +6,7 @@ import com.yogish.camunda.starterservice.service.InstanceService;
 import com.yogish.camunda.starterservice.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.starterservice.service.StartInstanceCommand;
 import java.nio.charset.StandardCharsets;
+import com.yogish.camunda.starterservice.inbound.HttpProfiles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +28,14 @@ class InstanceControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, TestRouting.ROUTES)).build();
+        HttpProfiles profiles = mock(HttpProfiles.class);
+        when(profiles.resolve("start")).thenReturn(new HttpProfiles.Route(1, "start",
+                HttpProfiles.Mode.MESSAGE_START, "paymentReceived", 1, null, null, true));
+        when(profiles.resolve("approval")).thenReturn(new HttpProfiles.Route(2, "approval",
+                HttpProfiles.Mode.CALLBACK, "paymentApproved", 1, null, null, true));
+        when(profiles.resolve("settlement")).thenReturn(new HttpProfiles.Route(3, "settlement",
+                HttpProfiles.Mode.CALLBACK, "paymentSettled", 1, null, null, true));
+        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, profiles)).build();
     }
 
     @Test
@@ -55,7 +63,7 @@ class InstanceControllerTest {
                  "payload":"{}","attributes":{"tenantId":"ACME","revision":2}}}
                 """)).andExpect(status().isOk());
         verify(service).startInstance(argThat(command ->
-                command.incomingMessage().messageName().equals("startMessage") &&
+                command.incomingMessage().messageName() == null &&
                 command.incomingMessage().attributes().get("revision").intValue() == 2));
     }
 
@@ -114,7 +122,7 @@ class InstanceControllerTest {
         verify(service).startInstance(captured.capture());
         var message = captured.getValue().incomingMessage();
         assertEquals(payload, message.payload());
-        assertEquals("CLAIM_RECEIVED_MESSAGE", message.messageName());
+        assertNull(message.messageName());
         assertEquals("ACME", message.attributes().get("tenantId").textValue());
         assertTrue(message.attributes().get("revision").isIntegralNumber());
         assertEquals(2, message.attributes().get("revision").intValue());

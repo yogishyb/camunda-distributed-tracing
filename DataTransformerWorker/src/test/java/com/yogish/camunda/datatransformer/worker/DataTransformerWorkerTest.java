@@ -28,7 +28,7 @@ class DataTransformerWorkerTest {
 
     private JsonNode state(JsonNode payload) {
         var root = json.createObjectNode();
-        root.putObject("messageData").putObject("paymentReceived").set("payload", payload);
+        root.putObject("MESSAGES_DATA").putObject("paymentReceived").set("payload", payload);
         return root;
     }
 

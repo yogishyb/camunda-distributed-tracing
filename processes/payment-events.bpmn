@@ -3,19 +3,19 @@
   <message id="Message0" name="paymentReceived"/>
   <message id="Message1" name="paymentApproved">
     <extensionElements>
-      <zeebe:subscription correlationKey="=messageData.paymentReceived.attributes.paymentId"/>
+      <zeebe:subscription correlationKey="=MESSAGES_DATA.paymentReceived.attributes.paymentId"/>
     </extensionElements>
   </message>
   <message id="Message2" name="paymentSettled">
     <extensionElements>
-      <zeebe:subscription correlationKey="=messageData.paymentReceived.attributes.paymentId"/>
+      <zeebe:subscription correlationKey="=MESSAGES_DATA.paymentReceived.attributes.paymentId"/>
     </extensionElements>
   </message>
   <process id="payment-events" isExecutable="true">
     <startEvent id="Start" name="Receive payment">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentReceived"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>
@@ -32,7 +32,7 @@
           <zeebe:header key="decisionId" value="payment-schema-registry"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payloadToValidate: messageData.paymentReceived.payload, dmnLookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
+          <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
           <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
@@ -42,7 +42,7 @@
     <intermediateCatchEvent id="Catch1" name="paymentApproved">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.paymentApproved"/>
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentApproved"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -52,7 +52,7 @@
     <intermediateCatchEvent id="Catch2" name="paymentSettled">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.paymentSettled"/>
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentSettled"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>
@@ -66,7 +66,7 @@
           <zeebe:header key="workerOutputName" value="transformation"/>
           <zeebe:header key="mappingName" value="payment-settlement"/>
           <zeebe:header key="mappingVersion" value="1"/>
-          <zeebe:header key="mappingExpression" value="def payload(value)&#10;  if (is-string($value)) from-json($value) else $value&#10;&#10;let payment = payload(.messageData.paymentReceived.payload)&#10;let approval = payload(.messageData.paymentApproved.payload)&#10;let settlement = payload(.messageData.paymentSettled.payload)&#10;&#10;if ($payment.paymentId == null or $payment.amount == null or&#10;    $approval.status == null or $settlement.status == null or&#10;    .workerOutputData.validation.valid != true)&#10;  error(&quot;Missing or invalid payment data&quot;)&#10;else {&#10;  &quot;transactionId&quot;: $payment.paymentId,&#10;  &quot;amount&quot;: $payment.amount,&#10;  &quot;approval&quot;: $approval.status,&#10;  &quot;settlement&quot;: $settlement.status,&#10;  &quot;validated&quot;: .workerOutputData.validation.valid,&#10;  &quot;notification&quot;: &quot;Payment &quot; + $payment.paymentId + &quot; is &quot; + $settlement.status&#10;}"/>
+          <zeebe:header key="mappingExpression" value="def payload(value)&#10;  if (is-string($value)) from-json($value) else $value&#10;&#10;let payment = payload(.MESSAGES_DATA.paymentReceived.payload)&#10;let approval = payload(.MESSAGES_DATA.paymentApproved.payload)&#10;let settlement = payload(.MESSAGES_DATA.paymentSettled.payload)&#10;&#10;if ($payment.paymentId == null or $payment.amount == null or&#10;    $approval.status == null or $settlement.status == null or&#10;    .workerOutputData.validation.valid != true)&#10;  error(&quot;Missing or invalid payment data&quot;)&#10;else {&#10;  &quot;transactionId&quot;: $payment.paymentId,&#10;  &quot;amount&quot;: $payment.amount,&#10;  &quot;approval&quot;: $approval.status,&#10;  &quot;settlement&quot;: $settlement.status,&#10;  &quot;validated&quot;: .workerOutputData.validation.valid,&#10;  &quot;notification&quot;: &quot;Payment &quot; + $payment.paymentId + &quot; is &quot; + $settlement.status&#10;}"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:output source="=result.transformation" target="workerOutputData.transformation"/>

@@ -2,6 +2,10 @@
 
 A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
+## Kafka inbound profiles
+
+[Create message definitions, activate Kafka listeners and start a workflow](docs/kafka-inbound.md). Start the Compose infrastructure before StarterService. Its local profile now needs PostgreSQL on port 5433 and migrates it with Flyway. Open the [workflow console](http://127.0.0.1:8080/start-service/) and [Kafbat](http://localhost:8085). The [Kafka sample](processes/kafka-intake.bpmn) maps the profile-named message to `MESSAGES_DATA`.
+
 ## Design discussion
 
 - [Architecture, design rationale, trade-offs and implementation plan](design-discussion/README.md) — Mermaid diagrams on GitHub.
@@ -9,15 +13,17 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 
 ## Workflow contracts and test data
 
+All message slots use `MESSAGES_DATA` for HTTP and Kafka. Redeploy the BPMN files and update any external FEEL and JSLT expressions together. Drain or migrate running instances before switching workers. Existing persisted variables are not renamed automatically.
+
 See the [four-root variable contract](design-discussion/contract.md) and [request fixtures and expected results](examples/payment-processor/requests/README.md). Deploy the updated BPMN models with the new workers. Older flat-variable processes require their previous workers until migrated.
 
 ## Server-side message routing
 
 [Workflow JSON structure and mapping examples](docs/Camunda_Workflow_JSON_Structure.md)
 
-All starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `messageData.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
+HTTP starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `MESSAGES_DATA.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
 
-Omit `messageName` from JSON and file uploads. Configure the internal names under `ingestion` in [application-local.yml](StarterService/src/main/resources/application-local.yml). Direct starts use the workflow ID to assign message metadata. The BPMN start event chooses the storage key independently. The message start uses `POST /start-service/messages/start`. Replace the old generic callback URL with `POST /start-service/messages/approval` or `POST /start-service/messages/settlement`. Send the correlation key and incoming message as shown in the [request examples](examples/payment-processor/requests/README.md).
+Use [HTTP profiles](docs/http-profiles.md) to configure direct starts and message subscriptions in the console. Send JSON or multipart business files to `POST /start-service/ingestion/{profile}` and correlation requests to `POST /start-service/messages/{profile}`. Activate the profile first. Manual `/start` and `/start/file` calls omit messageName and keep their workflow selection.
 
 ## Run the three-worker example
 
@@ -45,7 +51,7 @@ curl -fS http://localhost:8080/start-service/start/file \
   -F 'payloadFile=@examples/payment-processor/claim.json;type=application/json'
 ```
 
-In Operate, inspect `messageData.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
+In Operate, inspect `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
 
 For payments, use the same endpoint with the payment lookup fields.
 
@@ -142,6 +148,7 @@ docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-o
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
 
+- Kafka UI — http://localhost:8085
 
 Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
 
@@ -159,6 +166,11 @@ Use these when running Java applications or diagnostic commands directly on your
 | OTel Collector | `localhost:4317` | OTLP/gRPC |
 | OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
 | OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+
+
+- Kafka — localhost:9092
+- Jaeger — http://localhost:16686
+
 
 ### 3. Service-to-service endpoints (internal Docker network)
 
@@ -240,7 +252,7 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
 3. Extend the three-worker example to five workers.
-4. Add Kafka ingestion and trace links for external callbacks.
+4. Add Kafka callback correlation and trace links for external callbacks.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 
@@ -260,7 +272,7 @@ See the [design history, interview walkthrough and Modeler setup](docs/transform
 
 ## Inline payment mapping
 
-In processes/data-processing.bpmn select Transform. Leave Inputs empty. JSLT reads the four workflow namespaces directly. The sample parses `.messageData.paymentReceived.payload` when it is a JSON string.
+In processes/data-processing.bpmn select Transform. Leave Inputs empty. JSLT reads the four workflow namespaces directly. The sample parses `.MESSAGES_DATA.paymentReceived.payload` when it is a JSON string.
 
 Set all three static task headers together. For example:
 

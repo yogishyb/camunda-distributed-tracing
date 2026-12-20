@@ -4,7 +4,7 @@
     <bpmn:startEvent id="StartEvent_1">
       <bpmn:extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentReceived"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>

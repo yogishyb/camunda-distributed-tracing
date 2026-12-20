@@ -1,8 +1,8 @@
 def payload(value)
   if (is-string($value)) from-json($value) else $value
 
-let payment = payload(.messageData.paymentReceived.payload)
-let validation = payload(.messageData.validationResponse.payload)
+let payment = payload(.MESSAGES_DATA.paymentReceived.payload)
+let validation = payload(.MESSAGES_DATA.validationResponse.payload)
 let customer = .workerOutputData.customerLookup
 
 if ($payment.paymentId == null or $validation.paymentId != $payment.paymentId or
@@ -17,5 +17,5 @@ else {
   "riskScore": $validation.riskScore,
   "customerId": $customer.customerId,
   "requiresApproval": .decisions.requiresApproval,
-  "clientCode": .messageData.paymentReceived.attributes.clientCode
+  "clientCode": .MESSAGES_DATA.paymentReceived.attributes.clientCode
 }

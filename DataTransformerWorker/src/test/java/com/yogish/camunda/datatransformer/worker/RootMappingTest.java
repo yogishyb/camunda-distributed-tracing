@@ -58,8 +58,9 @@ class RootMappingTest {
     }
 
     @Test
-    void exposesOnlyFourNamespaces() throws Exception {
+    void exposesOnlyWorkflowNamespaces() throws Exception {
         var root = (ObjectNode) json.readTree(fixture("enrichment-input.json"));
+        ((ObjectNode) root.required("MESSAGES_DATA")).putObject("KAFKA_MESSAGE").put("payload", "test");
         var expected = root.deepCopy();
         root.put("secret", "unrelated").putObject("workerConfig").put("payload", "ignored");
         execute(root, headers("."));
@@ -69,7 +70,7 @@ class RootMappingTest {
     @Test
     void missingCallbackFailsWithoutRetryOrPartialOutput() throws Exception {
         var root = json.readTree(fixture("enrichment-input.json"));
-        ((ObjectNode) root.get("messageData")).remove("validationResponse");
+        ((ObjectNode) root.get("MESSAGES_DATA")).remove("validationResponse");
         execute(root, headers(fixture("enrichment.jslt")));
         verify(commands.newFailCommand(0L).retries(0).errorMessage("JSLT failed for enrichment v1")).send();
         verify(commands, never()).newCompleteCommand(anyLong());
@@ -92,7 +93,7 @@ class RootMappingTest {
         }
         assertEquals(fixture("settlement.jslt"), headers.get("mappingExpression"));
         var state = json.createObjectNode();
-        var messages = state.putObject("messageData");
+        var messages = state.putObject("MESSAGES_DATA");
         Map<String, String> slots = Map.of("message-start", "paymentReceived",
                 "approval", "paymentApproved", "settlement", "paymentSettled");
         for (String name : slots.keySet()) {

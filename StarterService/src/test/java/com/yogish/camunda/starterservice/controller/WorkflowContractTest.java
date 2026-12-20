@@ -32,17 +32,29 @@ class WorkflowContractTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void workflowStateUsesTheCanonicalMessageRoot() throws Exception {
+        var state = new WorkflowVariables(new WorkflowContext(null), java.util.Map.of(),
+                java.util.Map.of(), java.util.Map.of());
+        String encoded = zeebe.toJson(state);
+        var root = mapper.readTree(encoded);
+        assertEquals(4, root.size());
+        assertTrue(root.required("MESSAGES_DATA").isObject());
+        assertEquals(state, zeebe.fromJson(encoded, WorkflowVariables.class));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
     void directStartsSendOnlyIngestionAndContext(String fixture) throws Exception {
         StartRequest request = fixture(fixture, StartRequest.class);
-        InboundMessage message = request.incomingMessage().toMessage(TestRouting.ROUTES.forWorkflow(request.workflowName()));
+        InboundMessage message = request.incomingMessage().toMessage(null);
         var variables = new MessageStartVariables(message, new WorkflowContext(
                 new TraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", null)));
         String encoded = zeebe.toJson(variables);
         assertEquals(variables, zeebe.fromJson(encoded, MessageStartVariables.class));
         JsonNode root = mapper.readTree(encoded);
         assertEquals(2, root.size());
+        assertFalse(root.required("ingestionMessage").has("messageName"));
         assertEquals(message.payload(), root.required("ingestionMessage").required("payload").textValue());
         assertTrue(root.required("workflowContext").has("traceContext"));
     }
@@ -52,9 +64,9 @@ class WorkflowContractTest {
     void onlyMessageStartCarriesContext(String fixture) throws Exception {
         CorrelationRequest request = fixture(fixture, CorrelationRequest.class);
         String name = switch (fixture) {
-            case "message-start" -> TestRouting.ROUTES.messageStart();
-            case "settlement" -> TestRouting.ROUTES.settlement();
-            default -> TestRouting.ROUTES.approval();
+            case "message-start" -> "paymentReceived";
+            case "settlement" -> "paymentSettled";
+            default -> "paymentApproved";
         };
         InboundMessage message = request.incomingMessage().toMessage(name);
         boolean start = fixture.equals("message-start");
@@ -81,7 +93,7 @@ class WorkflowContractTest {
                     "http://camunda.org/schema/zeebe/1.0", "output");
             String slot = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
             var expected = new java.util.HashMap<String, String>();
-            expected.put("messageData." + slot, "=ingestionMessage");
+            expected.put("MESSAGES_DATA." + slot, "=ingestionMessage");
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
                 assertEquals("CLAIM_VALIDATION_WF", ((Element) starts.item(0).getParentNode()).getAttribute("id"));
@@ -134,7 +146,7 @@ class WorkflowContractTest {
                     if (type.equals("data-validator")) {
                         String source = mapping.getAttribute("source");
                         String message = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
-                        assertTrue(source.contains("payloadToValidate: messageData." + message + ".payload,"));
+                        assertTrue(source.contains("payloadToValidate: MESSAGES_DATA." + message + ".payload,"));
                         assertTrue(source.contains("dmnLookupParameters:"));
                     }
                 }
@@ -148,7 +160,7 @@ class WorkflowContractTest {
                     assertEquals(1, outputs.getLength());
                     Element mapping = (Element) outputs.item(0);
                     assertEquals("=ingestionMessage", mapping.getAttribute("source"));
-                    assertEquals("messageData." + event.getAttribute("name"), mapping.getAttribute("target"));
+                    assertEquals("MESSAGES_DATA." + event.getAttribute("name"), mapping.getAttribute("target"));
                     assertTrue(targets.add(mapping.getAttribute("target")));
                 }
             }

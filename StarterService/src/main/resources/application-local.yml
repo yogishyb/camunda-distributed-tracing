@@ -1,4 +1,5 @@
 server:
+  address: ${STARTER_BIND_ADDRESS:127.0.0.1}
   servlet:
     context-path: /start-service
   port: 8080
@@ -12,12 +13,14 @@ observability:
   tracing:
     otlp-endpoint: http://localhost:4318/v1/traces
 
-ingestion:
-  default-start: startMessage
-  workflows:
-    data-processing: paymentReceived
-    parallel-results: paymentReceived
-    "[CLAIM_VALIDATION_WF]": CLAIM_RECEIVED_MESSAGE
-  message-start: paymentReceived
-  approval: paymentApproved
-  settlement: paymentSettled
+spring:
+  datasource:
+    url: ${PROFILE_DB_URL:jdbc:postgresql://localhost:5433/profiles}
+    username: ${PROFILE_DB_USER:profiles}
+    password: ${PROFILE_DB_PASSWORD:local-profiles}
+  flyway:
+    enabled: true
+
+inbound:
+  clusters:
+    local: ${PROFILE_KAFKA_BOOTSTRAP:localhost:9092}

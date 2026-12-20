@@ -15,10 +15,10 @@
 | 1. Hardcoded trim and uppercase | Proved the worker lifecycle quickly | Changes every string, even JSON keys. Removed after the prototype. |
 | 2. Inline JSLT on a single payload | Reusable engine, short paths, rules deployed with BPMN | The selected payload hides siblings. Retired to keep one input contract. |
 | 3. Named sources via FEEL, considered | Explicit dependencies and stable aliases across clients | FEEL and JSLT both need maintenance. Good when portability matters. No dedicated sources mode was built. |
-| 4. Pass messageData, considered | All incoming messages in one object | Misses earlier worker results and decisions. |
+| 4. Pass MESSAGES_DATA, considered | All incoming messages in one object | Misses earlier worker results and decisions. |
 | 5. Four workflow namespaces, implemented | One expression can combine messages, results, metadata and decisions | Wider access and coupling to names. Every mapping now starts at the same root. |
 
-We briefly supported both a selected payload and the workflow root. That made the meaning of a path depend on a task setting. We removed that setting and migrated every example. Even a single-payment expression now starts at .messageData.paymentReceived.payload.
+We briefly supported both a selected payload and the workflow root. That made the meaning of a path depend on a task setting. We removed that setting and migrated every example. Even a single-payment expression now starts at .MESSAGES_DATA.paymentReceived.payload.
 
 ## What runs
 
@@ -32,9 +32,9 @@ flowchart TD
   Output --> Notify[Send notification text]
 ```
 
-1. The start and catch events persist the incoming envelope in separate messageData slots. The payment ID correlates callbacks. The workflow waits for both events before scheduling Transform. The transformer never waits or queries for messages.
+1. The start and catch events persist the incoming envelope in separate MESSAGES_DATA slots. The payment ID correlates callbacks. The workflow waits for both events before scheduling Transform. The transformer never waits or queries for messages.
 2. AbstractJobHandler restores tracing. The validator and notification worker require workerConfig. DataTransformerWorker always reads the workflow root.
-3. The transformer reads the activation JSON and retains workflowContext, messageData, workerOutputData and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
+3. The transformer reads the activation JSON and retains workflowContext, MESSAGES_DATA, workerOutputData and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
 4. WorkflowMapping resolves the three inline headers, compiles JSLT with imports disabled and applies it. A let binding is local to this evaluation. It writes no process variables. The helper parses only selected serialized payloads, preserving ordinary strings such as account numbers.
 5. The worker completes with result.transformation.transformedPayload. The BPMN output mapping persists one named entry. Notify receives only its notification string. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
 
@@ -53,8 +53,8 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 
 | Location | FEEL source | Target |
 |---|---|---|
-| Approval catch output | `=ingestionMessage` | messageData.paymentApproved |
-| Settlement catch output | `=ingestionMessage` | messageData.paymentSettled |
+| Approval catch output | `=ingestionMessage` | MESSAGES_DATA.paymentApproved |
+| Settlement catch output | `=ingestionMessage` | MESSAGES_DATA.paymentSettled |
 | Transform output | `=result.transformation` | workerOutputData.transformation |
 | Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 
@@ -75,7 +75,7 @@ Keep the output alias aligned with the FEEL source. This change breaks old paylo
 }
 ```
 
-**Two-message external validation.** Compare the [input](../examples/transformer/enrichment-input.json), [mapping](../examples/transformer/enrichment.jslt) and [expected output](../examples/transformer/enrichment-output.json). This is a standalone test fixture. To use it in a process, correlate a validationResponse event by payment ID and map its incomingMessage to messageData.validationResponse. Populate workerOutputData.customerLookup and decisions.requiresApproval before Transform. Use the same headers with mappingName set to enrichment, version 1 and the enrichment expression. This target has no notification field. Bind its consumer to the structured result. The example deliberately combines text and object payloads. The current starter sends text.
+**Two-message external validation.** Compare the [input](../examples/transformer/enrichment-input.json), [mapping](../examples/transformer/enrichment.jslt) and [expected output](../examples/transformer/enrichment-output.json). This is a standalone test fixture. To use it in a process, correlate a validationResponse event by payment ID and map its incomingMessage to MESSAGES_DATA.validationResponse. Populate workerOutputData.customerLookup and decisions.requiresApproval before Transform. Use the same headers with mappingName set to enrichment, version 1 and the enrichment expression. This target has no notification field. Bind its consumer to the structured result. The example deliberately combines text and object payloads. The current starter sends text.
 
 **Run locally without a broker** from the repository root.
 
