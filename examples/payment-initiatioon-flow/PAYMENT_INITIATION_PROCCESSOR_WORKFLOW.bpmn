@@ -30,11 +30,14 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-transformer" retries="3" />
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputKeyName" value="transformation" />
+          <zeebe:header key="workerOutputKeyName" value="transformationResult" />
           <zeebe:header key="mappingName" value="payment-to-notification" />
           <zeebe:header key="mappingVersion" value="2" />
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
         </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:output source="=workerOutputData.transformationResult" target="workerOutputData.transformerResult" />
+        </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
       <outgoing>F2</outgoing>

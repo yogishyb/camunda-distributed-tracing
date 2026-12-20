@@ -11,9 +11,10 @@ import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.common.worker.AbstractJobHandler;
 import com.yogish.camunda.common.worker.WorkerContext;
 import io.camunda.client.CamundaClient;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
+@Slf4j
 @Component
 public class DataTransformerWorker extends AbstractJobHandler<TransformationInput, TransformationOutput> {
     public DataTransformerWorker(CamundaClient client, @Value("${worker.job-type}") String jobType, WorkflowTracing tracing) {
