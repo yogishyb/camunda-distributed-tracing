@@ -21,3 +21,13 @@ label>*{font-weight:400;width:100%;min-width:0}textarea,pre{font:14px/1.6 monosp
 @media(max-width:650px){.title{align-items:flex-start;flex-direction:column;margin-top:22px}h1{font-size:26px}nav{gap:16px;font-size:13px}#metrics{gap:6px}#metrics div{padding:10px;font-size:12px}.row{grid-template-columns:1fr}dialog{padding:18px}header b{font-size:15px}}
 
 [hidden]{display:none!important}nav{flex-wrap:wrap}
+
+.jaeger{display:inline-block;margin-top:5px;color:#006b60;font-size:13px;font-weight:600;white-space:nowrap}
+.jaeger:hover,.jaeger:focus-visible{text-decoration:underline}
+.historyLink{background:none;color:#006b60;font-weight:700;border:0;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.historyLink:hover,.historyLink:focus-visible{text-decoration:underline}
+#history{width:min(1080px,96%)}#profileTitle{overflow-wrap:anywhere}#history .tools{margin-top:16px}
+.historyTable{overflow:auto;max-height:55vh;border:1px solid #dee5ed;border-radius:10px}
+.historyTable th{position:sticky;top:0}.historyTable td:first-child{font:13px monospace;min-width:190px}
+.historyTable td:last-child{white-space:nowrap}.historyTable a+a{margin-left:14px}
+.historyFooter{margin-top:16px}.historyTable td:nth-child(3){min-width:170px}

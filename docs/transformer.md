@@ -40,7 +40,7 @@ flowchart TD
 
 ## Configure Camunda Modeler
 
-Open [payment-events.bpmn](../processes/payment-events.bpmn) and select Transform. Use a service task with job type `data-transformer`. Remove the input mapping on this task only. Set these static task headers.
+Open [payment-events.bpmn](../CamundaModeler/BPMN/payment-events.bpmn) and select Transform. Use a service task with job type `data-transformer`. Remove the input mapping on this task only. Set these static task headers.
 
 | Header | Value |
 |---|---|
@@ -53,8 +53,8 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 
 | Location | FEEL source | Target |
 |---|---|---|
-| Approval catch output | `=ingestionMessage` | MESSAGES_DATA.paymentApproved |
-| Settlement catch output | `=ingestionMessage` | MESSAGES_DATA.paymentSettled |
+| Approval catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
+| Settlement catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
 | Transform output | `=result.transformation` | workerOutputData.transformation |
 | Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 

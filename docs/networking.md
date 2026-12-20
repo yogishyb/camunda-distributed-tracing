@@ -92,7 +92,7 @@ docker compose -f Infrastructure/docker-compose.yml port camunda 8080
 docker network ls
 docker network inspect camunda-distributed-tracing_default
 
-# Test an HTTP endpoint and see the actual connection/result
+# Test an HTTP endpoint and see the actual connection/workerOutputData
 curl -v http://127.0.0.1:8088/
 curl -v http://localhost:9200/
 ```

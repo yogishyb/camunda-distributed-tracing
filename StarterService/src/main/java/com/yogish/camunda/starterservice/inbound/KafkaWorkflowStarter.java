@@ -61,17 +61,36 @@ class KafkaWorkflowStarter {
         String id = profile.id() + ":" + record.topic() + ":" + record.partition() + ":" + record.offset();
         var message = new Message(id, profile.name(), profile.messageVersion(), "KAFKA",
                 decode(record.value()), headers, metadata, Instant.now());
-        var span = tracing.startSpan("kafka.receive", SpanKind.CONSUMER, tracing.extract(headers));
+        dispatch(profile, message, "KAFKA");
+    }
+
+    String upload(Profile profile, byte[] bytes, String transport) {
+        if (bytes.length > 262144) throw new IllegalArgumentException("Oversized payload");
+        String payload = decode(bytes);
+        if (payload.isBlank()) throw new IllegalArgumentException("Empty payload");
+        var message = new Message(UUID.randomUUID().toString(), profile.name(), profile.messageVersion(),
+                "MANUAL", payload, Map.of(), null, Instant.now());
+        return dispatch(profile, message, transport);
+    }
+
+    private String dispatch(Profile profile, Message message, String transport) {
+        var span = message.sourceType().equals("MANUAL")
+                ? tracing.startSpan("profile.upload", SpanKind.INTERNAL, io.opentelemetry.context.Context.current())
+                : tracing.startSpan("kafka.receive", SpanKind.CONSUMER, tracing.extract(message.headers()));
         try (var scope = span.makeCurrent()) {
             span.setAttribute("inbound.profile", profile.name());
-            tracing.inSpan("camunda.workflow.start", SpanKind.CLIENT, () -> {
+            span.setAttribute("inbound.transport", transport);
+            span.setAttribute("inbound.source", message.sourceType());
+            return tracing.inSpan("camunda.workflow.start", SpanKind.CLIENT, () -> {
                 var command = client.newCreateInstanceCommand().bpmnProcessId(profile.workflow());
                 var selected = profile.workflowVersion() == null ? command.latestVersion()
                         : command.version(profile.workflowVersion());
-                var input = new Start(Map.of(profile.message(), message), tracing.createWorkflowContext());
+                var input = new Start(Map.of(profile.message(), message), tracing.createWorkflowContext()
+                        .withOrigin(new WorkflowContext.Origin(transport, profile.id(), profile.name())));
                 var instance = selected.variables(input).send().join();
-                log.info("instance created [{}] \n for payload :\n {}",instance.getProcessInstanceKey(),message.payload);
-                span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));
+                String key = Long.toString(instance.getProcessInstanceKey());
+                span.setAttribute("camunda.process.instance.key", key);
+                return key;
             });
         } catch (RuntimeException error) {
             WorkflowTracing.recordFailure(span, error);

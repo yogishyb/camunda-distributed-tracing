@@ -1,4 +1,10 @@
 package com.yogish.camunda.common.model;
 
-/** Catch events map this temporary input to their own MESSAGES_DATA slot. */
-public record MessageVariables(InboundMessage ingestionMessage) {}
+import java.util.Map;
+
+/** A correlated message carries no new workflow context. */
+public record MessageVariables(Map<String, InboundMessage> connectionProfileInboundMessage) {
+    public MessageVariables(InboundMessage message) {
+        this(Map.of(message.messageName(), message));
+    }
+}

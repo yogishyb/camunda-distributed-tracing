@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Payment Initiation request schema",
+  "type": "object",
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "clientCode": {
+          "type": "string"
+        },
+        "schemaId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientCode",
+        "schemaId"
+      ]
+    },
+    "paymentId": {
+      "type": "string"
+    },
+    "amount": {
+      "type": "number"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "beneficiary": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "accountId"
+      ]
+    }
+  },
+  "required": [
+    "metadata",
+    "paymentId",
+    "amount",
+    "currency",
+    "beneficiary"
+  ]
+}

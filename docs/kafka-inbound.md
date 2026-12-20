@@ -5,7 +5,7 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 ## First run
 
 1. From the repository root run `docker compose -f Infrastructure/docker-compose.yml up -d`. Wait for Kafka, PostgreSQL and Camunda to be ready. For a UI-only session use `docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat` and leave profiles inactive.
-2. Deploy [kafka-intake.bpmn](../processes/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
+2. Deploy [kafka-intake.bpmn](../CamundaModeler/BPMN/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
 3. Run `./gradlew :StarterService:bootRun` with Java 21. The default local profile connects to PostgreSQL on port 5433. Flyway applies [V1](../StarterService/src/main/resources/db/migration/V1__inbound_profiles.sql) before profiles are restored. PostgreSQL is now required for StarterService.
 4. In [Kafbat](http://localhost:8085) create topic `claims` with one partition and replication factor 1. Kafbat handles administration and publishing.
 5. Open [Workflow console](http://127.0.0.1:8080/start-service/). Choose **Message definitions → New definition**. Name it `CLAIM_RECEIVED`, version 1, and enter `{"claimId":"C001"}` as the sample. Samples are documentation, not validators. Use synthetic data.
@@ -22,6 +22,35 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 | Workflow version | Leave empty for latest, or enter a deployed positive version |
 
 7. Publish `{"claimId":"C001"}` as UTF-8 text to claims in Kafbat. Optionally add a tenantId header containing ACME. In Operate, find the completed kafka-intake instance and inspect `MESSAGES_DATA.CLAIM_RECEIVED.payload`. Deactivate the profile to stop consumption. A record already in flight may finish.
+
+## Validate a claim from Kafka
+
+Deploy [claim-validation.bpmn](../CamundaModeler/BPMN/claim-validation.bpmn) with [claim-schema-registry.dmn](../CamundaModeler/DMN/claim-schema-registry.dmn). Start DataValidatorWorker. Use the profile message name `CLAIM_RECEIVED_MESSAGE`, process ID `CLAIM_VALIDATION_WF` and the new deployment version. Publish the [raw claim](../examples/payment-processor/claim.json) as the Kafka value without lookup headers.
+
+```json
+{"claimId":"C001","tenantId":"ACME","revision":2}
+```
+
+The input mapping parses the raw JSON once and selects only tenantId and revision for DMN lookup. The validator still receives the entire original string. The business tenantId selects a schema and does not set the Zeebe tenant. The sample decision expects ACME and numeric 2.
+
+## Profile history and traces
+
+Click a profile name in the Kafka or HTTP list. The dialog shows indexed process instances, newest first, including completed instances. Use **Load older** to continue through Camunda search results and **Refresh** to pick up new starts. A profile can be inactive while its history is still available.
+
+| Action | Destination |
+|---|---|
+| View in Jaeger / Profile traces | StarterService traces filtered by inbound.profile over the last hour |
+| Operate | Local instance detail page for the exact process instance key |
+| Jaeger | Recorded workflow trace ID, or a search around the instance start time when the ID is missing |
+| Filter by key | Jaeger search for both inbound.profile and camunda.process.instance.key, centered on start time |
+
+Kafka and direct HTTP starts put both tags on a single span. Message-start publications receive a message key only. They use the trace link once Camunda indexes a created instance. Callback profiles can open publication traces but do not create instances.
+
+StarterService reads the Camunda search API over REST in batches of 25 and returns only the key, process, version, timestamp, state, incident flag and trace ID. The UI can scan up to four batches per click for sparse matches. No business payload is returned. The start event must preserve workflowContext. New starts carry the profile transport, ID and name inside workflowContext.inboundProfile. For older Kafka starts, the server checks the original root connectionProfileInboundMessage for the name and source ID. Older HTTP runs without profile metadata cannot be attributed reliably. History depends on Camunda indexing and retention. Jaeger sampling and retention are independent. Profiles sharing a name across transports can share a name-only Jaeger search.
+
+### Profile-wide search
+
+On **Kafka profiles** or **HTTP profiles**, select **View in Jaeger ↗** under a profile name. The new tab searches the local Jaeger UI on port 16686 for up to 20 traces from the last hour, filtered to `starter-service` and the exact `inbound.profile` name. Inactive profiles retain the link for reviewing earlier activity.
 
 ## Message contract
 
@@ -61,9 +90,9 @@ In Modeler configure these start outputs. The first assignment copies the entire
 | `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
-Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. Existing HTTP workflows use a different start envelope. Do not point a Kafka profile at an unchanged HTTP model.
+Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. HTTP profiles use the same map. Check the selected message key and the transport-specific fields used by downstream tasks.
 
-For a future **sequential intermediate catch** carrying this same envelope, use `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` targeting `MESSAGES_DATA`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MESSAGES_DATA.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
+For a **sequential intermediate catch** carrying this same envelope, use `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` targeting `MESSAGES_DATA`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MESSAGES_DATA.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
 
 ## Runtime and operations
 

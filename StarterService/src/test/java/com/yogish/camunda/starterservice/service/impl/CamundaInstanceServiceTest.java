@@ -69,7 +69,7 @@ class CamundaInstanceServiceTest {
         InstanceStartResponseDto response = service.startInstance(request(version));
         ArgumentCaptor<MessageStartVariables> captured = ArgumentCaptor.captor();
         verify(selected).variables(captured.capture());
-        assertEquals(message, captured.getValue().ingestionMessage());
+        assertEquals(message, captured.getValue().connectionProfileInboundMessage().get(message.messageName()));
         assertNotNull(captured.getValue().workflowContext());
         assertEquals("123", response.instanceId());
         assertEquals(3, response.workflowVersion());

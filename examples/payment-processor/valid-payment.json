@@ -1,7 +1,12 @@
 {
+  "metadata": {
+    "ClientCode": "Yogish",
+    "schemaId":"12wsde"
+  },
   "paymentId": "PAY-000001",
   "amount": 1250.75,
   "currency": "INR",
+
   "beneficiary": {
     "name": "Example Recipient",
     "accountId": "ACCT000123"

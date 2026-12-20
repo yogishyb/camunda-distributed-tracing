@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.yogish.camunda.starterservice.inbound.HttpProfiles;
+import com.yogish.camunda.common.model.WorkflowContext.Origin;
 import com.yogish.camunda.starterservice.dto.CorrelationRequest;
 import com.yogish.camunda.starterservice.dto.MessageRequest;
 import com.yogish.camunda.starterservice.dto.StartInstanceDto;
@@ -126,7 +127,7 @@ public class InstanceController {
         checkSize(message);
         return instanceService.startInstance(new StartInstanceCommand(route.workflow(),
                 route.workflowVersion() == null ? "LATEST" : route.workflowVersion().toString(),
-                message.toMessage(route.message())));
+                message.toMessage(route.message()), new Origin("HTTP", route.id(), route.name())));
     }
 
     @PostMapping(path = "/messages/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -135,19 +136,20 @@ public class InstanceController {
                                               @Valid @RequestBody CorrelationRequest request) {
         var route = profiles.resolve(profile);
         return switch (route.mode()) {
-            case MESSAGE_START -> instanceService.publishStartMessage(command(request, route.message()));
-            case CALLBACK -> instanceService.publishMessage(command(request, route.message()));
+            case MESSAGE_START -> instanceService.publishStartMessage(command(request, route));
+            case CALLBACK -> instanceService.publishMessage(command(request, route));
             case DIRECT -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a message profile");
         };
     }
 
-    private static CorrelateMessageCommand command(CorrelationRequest request, String messageName) {
+    private static CorrelateMessageCommand command(CorrelationRequest request, HttpProfiles.Route route) {
         checkSize(request.incomingMessage());
         if (request.ttlSeconds() > Long.MAX_VALUE / 1000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "TTL too large");
         }
         return new CorrelateMessageCommand(request.correlationKey(),
-                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage(messageName));
+                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage(route.message()),
+                new Origin("HTTP", route.id(), route.name()));
     }
 
     private static void checkSize(MessageRequest message) {

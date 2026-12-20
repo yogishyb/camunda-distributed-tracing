@@ -19,7 +19,7 @@ post_fixture start unknown-schema
 | Request | Expected result in Operate |
 |---|---|
 | start.json | data-processing completes. Check paymentReceived, validation.valid, transformation.transformedPayload and notification.status SIMULATED. |
-| claim.json | CLAIM_VALIDATION_WF selects ACME and numeric revision 2 with no payment fields. Validation succeeds. |
+| claim.json | CLAIM_VALIDATION_WF reads ACME and numeric revision 2 from the payload. Validation succeeds. |
 | parallel.json | After the join, workerOutputData contains validation, first and data_transformer_B. A uses an alias, B uses the fallback. Run several times and check both orders. |
 | unknown-schema.json | Starter returns an ID, then validation opens an incident with zero retries. |
 
@@ -38,7 +38,7 @@ post_fixture messages/approval approval
 post_fixture messages/settlement settlement
 ```
 
-Expect HTTP 202 acknowledgements with message keys. Search Operate for payment-events. Wrong-key uses TTL zero and cannot match PAY-000001. After approval and settlement check that all three MESSAGES_DATA entries survive and no ingestionMessage is left at root. The original workflowContext.traceContext.traceparent should remain unchanged across both events. Message start and callbacks each return their own trace ID. Look up the start trace for downstream job spans. The mocked notification finishes the process.
+Expect HTTP 202 acknowledgements with message keys. Search Operate for payment-events. Wrong-key uses TTL zero and cannot match PAY-000001. After approval and settlement check that all three MESSAGES_DATA entries survive and no connectionProfileInboundMessage is left at root. The original workflowContext.traceContext.traceparent should remain unchanged across both events. Message start and callbacks each return their own trace ID. Look up the start trace for downstream job spans. The mocked notification finishes the process.
 
 For another run, choose fresh message IDs and a fresh payment identifier. Update the start attributes.paymentId and all matching correlationKey fields together. The example uses a two-minute buffer. Publishing a callback early tests buffering.
 

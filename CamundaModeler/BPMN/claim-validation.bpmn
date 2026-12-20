@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=connectionProfileInboundMessage" target="MESSAGES_DATA" />
+          <zeebe:output source="=if get value(connectionProfileInboundMessage, &quot;@manual&quot;) != null then { CLAIM_RECEIVED_MESSAGE: get value(connectionProfileInboundMessage, &quot;@manual&quot;) } else connectionProfileInboundMessage" target="MESSAGES_DATA" />
           <zeebe:output source="=workflowContext" target="workflowContext" />
         </zeebe:ioMapping>
       </extensionElements>
@@ -15,10 +15,10 @@
         <zeebe:taskDefinition type="data-validator" retries="3" />
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputName" value="validation" />
-          <zeebe:header key="decisionId" value="claim-schema-registry" />
+          <zeebe:header key="dmnTableName" value="claim-schema-registry" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { tenantId: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.attributes.tenantId, revision: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.attributes.revision } }" target="workerConfig" />
+          <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { claim: from json(payloadToValidate), lookup: { tenantId: claim.tenantId, revision: claim.revision } }.lookup }" target="workerConfig" />
           <zeebe:output source="=result.validation" target="workerOutputData.validation" />
         </zeebe:ioMapping>
       </extensionElements>

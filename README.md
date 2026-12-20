@@ -4,7 +4,7 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 
 ## Kafka inbound profiles
 
-[Create message definitions, activate Kafka listeners and start a workflow](docs/kafka-inbound.md). Start the Compose infrastructure before StarterService. Its local profile now needs PostgreSQL on port 5433 and migrates it with Flyway. Open the [workflow console](http://127.0.0.1:8080/start-service/) and [Kafbat](http://localhost:8085). The [Kafka sample](processes/kafka-intake.bpmn) maps the profile-named message to `MESSAGES_DATA`.
+[Create message definitions, activate Kafka listeners and start a workflow](docs/kafka-inbound.md). Start the Compose infrastructure before StarterService. Its local profile now needs PostgreSQL on port 5433 and migrates it with Flyway. Open the [workflow console](http://127.0.0.1:8080/start-service/) and [Kafbat](http://localhost:8085). The [Kafka sample](CamundaModeler/BPMN/kafka-intake.bpmn) maps the profile-named message to `MESSAGES_DATA`.
 
 ## Design discussion
 
@@ -12,6 +12,8 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 - [Visual HTML design document](design-discussion/index.html) — open locally in a browser; includes offline diagram previews and optional Mermaid rendering.
 
 ## Workflow contracts and test data
+
+[Process variables and worker contract](docs/worker-contract.md) follows a Kafka claim from the start event through FEEL, DMN lookup and worker completion.
 
 All message slots use `MESSAGES_DATA` for HTTP and Kafka. Redeploy the BPMN files and update any external FEEL and JSLT expressions together. Drain or migrate running instances before switching workers. Existing persisted variables are not renamed automatically.
 
@@ -21,13 +23,13 @@ See the [four-root variable contract](design-discussion/contract.md) and [reques
 
 [Workflow JSON structure and mapping examples](docs/Camunda_Workflow_JSON_Structure.md)
 
-HTTP starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `MESSAGES_DATA.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
+All StarterService starts send `connectionProfileInboundMessage` and `workflowContext`. The message map is keyed by definition name. Map it to `MESSAGES_DATA` at start and merge subsequent callbacks. Manual tests use the reserved `@manual` key. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings). Redeploy changed BPMN before switching StarterService.
 
 Use [HTTP profiles](docs/http-profiles.md) to configure direct starts and message subscriptions in the console. Send JSON or multipart business files to `POST /start-service/ingestion/{profile}` and correlation requests to `POST /start-service/messages/{profile}`. Activate the profile first. Manual `/start` and `/start/file` calls omit messageName and keep their workflow selection.
 
 ## Run the three-worker example
 
-Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
+Start the infrastructure below and deploy [data-processing.bpmn](CamundaModeler/BPMN/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
 
 ```bash
 ./gradlew :DataValidatorWorker:bootRun
@@ -36,22 +38,22 @@ Start the infrastructure below and deploy [data-processing.bpmn](processes/data-
 ./gradlew :StarterService:bootRun
 ```
 
-Deploy the example [payment schema registry DMN](examples/payment-processor/payment-schema-registry.dmn) from Camunda Modeler. See the [payment processor guide](examples/payment-processor/README.md) for configuring your own DMN table and test payloads.
+Deploy the example [payment schema registry DMN](CamundaModeler/DMN/payment-schema-registry.dmn) from Camunda Modeler. See the [payment processor guide](examples/payment-processor/README.md) for configuring your own DMN table and test payloads.
 
 ### Start from a business file
 
 In Swagger, use `POST /start-service/start/file`. Upload only the business JSON in `payloadFile` (UTF-8, up to 256 KiB). Enter `attributes` as a JSON object in the text field. It replaces the old clientCode and schemaId form fields. Use `{}` when no metadata is needed. Invalid JSON, duplicate keys, blank keys and more than 64 top-level keys return HTTP 400. The text field accepts up to 65,536 characters.
 
-Deploy [claim-validation.bpmn](processes/claim-validation.bpmn) and [claim-schema-registry.dmn](examples/payment-processor/claim-schema-registry.dmn). Upload [claim.json](examples/payment-processor/claim.json), which contains only the claim. The file in the requests directory is the complete request for the separate JSON endpoint.
+Deploy [claim-validation.bpmn](CamundaModeler/BPMN/claim-validation.bpmn) and [claim-schema-registry.dmn](CamundaModeler/DMN/claim-schema-registry.dmn). Upload [claim.json](examples/payment-processor/claim.json), which contains only the claim. The file in the requests directory is the complete request for the separate JSON endpoint.
 
 ```bash
 curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=CLAIM_VALIDATION_WF -F workflowVersion=LATEST \
-  -F 'attributes={"tenantId":"ACME","revision":2}' \
+  -F 'attributes={}' \
   -F 'payloadFile=@examples/payment-processor/claim.json;type=application/json'
 ```
 
-In Operate, inspect `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
+In Operate, inspect `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The claim payload supplies both lookup values. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
 
 For payments, use the same endpoint with the payment lookup fields.
 

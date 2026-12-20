@@ -4,7 +4,7 @@
     <bpmn:startEvent id="StartEvent_1">
       <bpmn:extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentReceived"/>
+          <zeebe:output source="=if get value(connectionProfileInboundMessage, &quot;@manual&quot;) != null then { paymentReceived: get value(connectionProfileInboundMessage, &quot;@manual&quot;) } else connectionProfileInboundMessage" target="MESSAGES_DATA"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>

@@ -79,7 +79,7 @@ class RootMappingTest {
     @Test
     void runsActualCatchEventMapping() throws Exception {
         var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(getClass().getResourceAsStream("/payment-events.bpmn"));
+                .parse(getClass().getResourceAsStream("/BPMN/payment-events.bpmn"));
         var tasks = doc.getElementsByTagName("serviceTask");
         var headers = new HashMap<String, String>();
         for (int i = 0; i < tasks.getLength(); i++) {
