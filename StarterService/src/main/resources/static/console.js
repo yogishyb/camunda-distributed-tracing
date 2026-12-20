@@ -7,6 +7,16 @@ const currentProfiles = () => isHttp() ? http : kafka;
 const isProfiles = () => location.hash !== '#messages';
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
+function jaegerSearch(name) {
+  const end = Date.now() * 1000; // Jaeger search timestamps are in microseconds.
+  const url = new URL('http://localhost:16686/search');
+  url.search = new URLSearchParams({
+    service: 'starter-service', tags: JSON.stringify({'inbound.profile': name}),
+    lookback: '1h', limit: '20', start: String(end - 3600000000), end: String(end)
+  });
+  return url.href;
+}
+
 async function api(path, method = 'GET', data) {
   const response = await fetch('api/inbound/' + path, {
     method, headers: {'Content-Type':'application/json'}, body:JSON.stringify(data)
@@ -51,7 +61,8 @@ function render() {
         '</small></td><td><span>'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
         (p.active?'Deactivate':'Activate')+'</button></td></tr>';
     }
-    return '<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.cluster)+'</small></td><td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
+    return '<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.cluster)+'</small>'+
+      '<a class="jaeger" data-traces="'+p.id+'" href="'+esc(jaegerSearch(p.name))+'" target="_blank" rel="noopener noreferrer" title="Last hour · up to 20 traces">View in Jaeger ↗</a></td><td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
       '</small></td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest')+
       '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
       (p.active?'Deactivate':'Activate')+'</button></td></tr>';
@@ -123,6 +134,11 @@ function openForm(profile, sample) {
 }
 el('list').onclick = async e => {
   const b = e.target;
+  if (b.dataset.traces) {
+    const row = kafka.find(x => x.profile.id === Number(b.dataset.traces));
+    if (row) b.href = jaegerSearch(row.profile.name);
+    return;
+  }
   if (b.dataset.view) openForm(false,messages.find(m=>m.id===Number(b.dataset.view)));
   if (!b.dataset.toggle) return;
   const p = currentProfiles().find(x=>x.profile.id===Number(b.dataset.toggle)).profile;

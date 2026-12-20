@@ -33,6 +33,10 @@ Deploy [claim-validation.bpmn](../processes/claim-validation.bpmn) with [claim-s
 
 The input mapping parses the raw JSON once and selects only tenantId and revision for DMN lookup. The validator still receives the entire original string. The business tenantId selects a schema and does not set the Zeebe tenant. The sample decision expects ACME and numeric 2.
 
+## Inspect traces
+
+On **Kafka profiles**, select **View in Jaeger ↗** under a profile name. The new tab searches the local Jaeger UI on port 16686 for up to 20 traces from the last hour, filtered to `starter-service` and the exact `inbound.profile` name. Inactive profiles retain the link for reviewing earlier activity.
+
 ## Message contract
 
 Example Zeebe start variables, with an illustrative trace and offset:
