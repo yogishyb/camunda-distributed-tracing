@@ -41,12 +41,19 @@ Click a profile name in the Kafka or HTTP list. The dialog shows indexed process
 |---|---|
 | View in Jaeger / Profile traces | StarterService traces filtered by inbound.profile over the last hour |
 | Operate | Local instance detail page for the exact process instance key |
-| Jaeger | Recorded workflow trace ID, or a search around the instance start time when the ID is missing |
-| Filter by key | Jaeger search for both inbound.profile and camunda.process.instance.key, centered on start time |
+| Jaeger | Search by both `inbound.profile` and `camunda.process.instance.key` within 30 minutes either side of the instance start |
 
-Kafka and direct HTTP starts put both tags on a single span. Message-start publications receive a message key only. They use the trace link once Camunda indexes a created instance. Callback profiles can open publication traces but do not create instances.
+Flyway V3 creates `connection_profile_instance`. Kafka, profile uploads and direct HTTP starts record the transport, profile ID and instance key after Zeebe confirms creation. History pages read 25 keys from PostgreSQL and request only their indexed Camunda metadata. Unindexed or expired instances are omitted. No trace ID or process variables are fetched. Keep workflowContext for distributed tracing.
 
-StarterService reads the Camunda search API over REST in batches of 25 and returns only the key, process, version, timestamp, state, incident flag and trace ID. The UI can scan up to four batches per click for sparse matches. No business payload is returned. The start event must preserve workflowContext. New starts carry the profile transport, ID and name inside workflowContext.inboundProfile. For older Kafka starts, the server checks the original root connectionProfileInboundMessage for the name and source ID. Older HTTP runs without profile metadata cannot be attributed reliably. History depends on Camunda indexing and retention. Jaeger sampling and retention are independent. Profiles sharing a name across transports can share a name-only Jaeger search.
+A database failure after creation is logged with the profile and key. Replaying a confirmed start could create a duplicate. For pre-migration or missed starts, restore known associations explicitly from verified records. For example, substitute the actual transport, profile ID and instance key in the following statement.
+
+```sql
+INSERT INTO connection_profile_instance(profile_type, profile_id, process_instance_key)
+VALUES ('KAFKA', 1, 2251799813685712)
+ON CONFLICT (process_instance_key) DO NOTHING;
+```
+
+HTTP message starts return only a publication key. Redeploy [payment-events.bpmn](../CamundaModeler/BPMN/payment-events.bpmn) or map `=workflowContext.inboundProfile.id` to `startHttpProfileId` on your HTTP message start event. History filters on this indexed field. The Jaeger link uses the sample's `data-validator-worker` span because the publisher has no instance key. Workflows without that worker can use profile-wide search. Callbacks signal existing instances.
 
 ### Profile-wide search
 

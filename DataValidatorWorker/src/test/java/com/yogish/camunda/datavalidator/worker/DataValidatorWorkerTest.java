@@ -36,7 +36,7 @@ class DataValidatorWorkerTest {
         ActivatedJob job = mock(ActivatedJob.class);
         JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
         when(job.getVariablesAsType(JobVariables.class)).thenReturn(variables);
-        when(job.getCustomHeaders()).thenReturn(Map.of("dmnTableName", "claims", "workerOutputName", "validation"));
+        when(job.getCustomHeaders()).thenReturn(Map.of("dmnTableName", "claims", "workerOutputKeyName", "validation"));
         when(job.getTenantId()).thenReturn("tenant-a");
         when(registry.lookup("claims", Map.of("orgId", TextNode.valueOf("A")), "tenant-a"))
                 .thenReturn(new RegisteredSchema("JSON", "{}"));

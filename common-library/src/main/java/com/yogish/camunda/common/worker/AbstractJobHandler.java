@@ -65,6 +65,10 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         }
         Span span = tracing.startSpan("camunda.job." + jobType, SpanKind.CONSUMER,
                 tracing.extractWorkflowContext(variables == null ? null : variables.workflowContext()));
+        if (variables != null && variables.workflowContext() != null
+                && variables.workflowContext().inboundProfile() != null) {
+            span.setAttribute("inbound.profile", variables.workflowContext().inboundProfile().name());
+        }
         span.setAttribute("camunda.job.type", jobType);
         span.setAttribute("camunda.job.key", Long.toString(job.getKey()));
         span.setAttribute("camunda.process.instance.key", Long.toString(job.getProcessInstanceKey()));
@@ -100,13 +104,9 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             String name = WorkerOutputResolver.resolve(headers.get("workerOutputKeyName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
             I workerConfig = readInput(job, variables, context);
-            log.info("Worker Context: \n\nYOGISHSTART{}YOGISHEND",context);
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
 
             O result = doWork(workerConfig, context);
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
             output = new WorkerResult<>(Map.of(name, result));
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
@@ -115,7 +115,6 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
                     .retries(0)
                     .errorMessage(failure.getMessage())
                     .send().join();
-            log.warn(" Errored Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
             span.setAttribute("camunda.job.outcome", "failed");
             return;
         } catch (Exception failure) {

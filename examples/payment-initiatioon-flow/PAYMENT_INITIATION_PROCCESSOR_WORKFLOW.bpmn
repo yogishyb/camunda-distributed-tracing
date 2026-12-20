@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=if get value(connectionProfileInboundMessage, &#34;@manual&#34;) != null then { paymentReceived: get value(connectionProfileInboundMessage, &#34;@manual&#34;) } else connectionProfileInboundMessage" target="MESSAGES_DATA" />
+          <zeebe:output source="=if get value(connectionProfileInboundMessage, &#34;@manual&#34;) != null then { PAYMENT_INITIATION_REQUEST_MSG: get value(connectionProfileInboundMessage, &#34;@manual&#34;) } else connectionProfileInboundMessage" target="MESSAGES_DATA" />
           <zeebe:output source="=workflowContext" target="workflowContext" />
           <zeebe:output source="={}" target="workerOutputData" />
           <zeebe:output source="={}" target="decisions" />
@@ -21,6 +21,7 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ &#10;payloadToValidate: MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload,&#10;dmnLookupParameters: { &#10;   claim: from json(payloadToValidate),&#10;   lookup:{&#10;     clientCode: claim.metadata.clientCode, &#10;     schemaId: claim.metadata.schemaId&#10;   } &#10; }.lookup&#10;}&#10;  " target="workerConfig" />
+          <zeebe:output source="=workerOutputData.validationResult" target="workerOutputData.validationResult" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -33,10 +34,10 @@
           <zeebe:header key="workerOutputKeyName" value="transformationResult" />
           <zeebe:header key="mappingName" value="payment-to-notification" />
           <zeebe:header key="mappingVersion" value="2" />
-          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=workerOutputData.transformationResult" target="workerOutputData.transformerResult" />
+          <zeebe:output source="=workerOutputData.transformationResult" target="workerOutputData.transformationResult" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -46,11 +47,11 @@
       <extensionElements>
         <zeebe:taskDefinition type="mail-notification" retries="3" />
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="notification" />
+          <zeebe:header key="workerOutputKeyName" value="notification" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerConfig" />
-          <zeebe:output source="=result.notification" target="workerOutputData.notification" />
+          <zeebe:input source="={ payload: workerOutputData.transformationResult.transformedPayload.notification }" target="workerConfig" />
+          <zeebe:output source="=workerOutputData.notification" target="workerOutputData.notification" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>

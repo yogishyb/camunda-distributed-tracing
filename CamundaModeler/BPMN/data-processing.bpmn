@@ -16,12 +16,12 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-validator" retries="3"/>
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="validation"/>
-          <zeebe:header key="decisionId" value="payment-schema-registry"/>
+          <zeebe:header key="workerOutputKeyName" value="validation"/>
+          <zeebe:header key="dmnTableName" value="payment-schema-registry"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
-          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -31,13 +31,13 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="transformation"/>
+          <zeebe:header key="workerOutputKeyName" value="transformation"/>
           <zeebe:header key="mappingName" value="payment-to-notification"/>
           <zeebe:header key="mappingVersion" value="2"/>
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&quot;id&quot;: $p.paymentId, &quot;recipient&quot;: $p.beneficiary.name, &quot;amount&quot;: $p.amount, &quot;currency&quot;: uppercase($p.currency), &quot;notification&quot;: &quot;Payment &quot; + $p.paymentId + &quot; for &quot; + $p.beneficiary.name}"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=result.transformation" target="workerOutputData.transformation"/>
+          <zeebe:output source="=workerOutputData.transformation" target="workerOutputData.transformation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -47,11 +47,11 @@
       <extensionElements>
         <zeebe:taskDefinition type="mail-notification" retries="3"/>
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="notification"/>
+          <zeebe:header key="workerOutputKeyName" value="notification"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerConfig"/>
-          <zeebe:output source="=result.notification" target="workerOutputData.notification"/>
+          <zeebe:output source="=workerOutputData.notification" target="workerOutputData.notification"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>

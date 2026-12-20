@@ -117,14 +117,14 @@ The [shared handler](../common-library/src/main/java/com/yogish/camunda/common/w
 | Source | Example | Purpose |
 |---|---|---|
 | Job type | `data-validator` | Selects a subscribed worker |
-| Task headers | `decisionId`, `workerOutputName` | Static configuration in BPMN |
+| Task headers | `dmnTableName`, `workerOutputKeyName` | Static configuration in BPMN |
 | Task-local variable | `workerConfig` | Dynamic input calculated with FEEL |
 | Java `WorkerContext` | `tenantId`, `instanceKey`, `headers` | Zeebe job metadata passed separately |
 | Process variable | `workflowContext.traceContext` | Trace propagation |
 
 ### Configure the Data Validator
 
-Set job type `data-validator`, retries `3`, header `decisionId` to `claim-schema-registry` and header `workerOutputName` to `validation`. Under **Inputs**, set the local variable to `workerConfig` and paste this FEEL expression.
+Set job type `data-validator`, retries `3`, header `dmnTableName` to `claim-schema-registry` and header `workerOutputKeyName` to `validation`. Under **Inputs**, set the local variable to `workerConfig` and paste this FEEL expression.
 
 ```feel
 ={
@@ -179,7 +179,7 @@ On success the worker returns `ValidationOutput(true, "JSON")`. The handler send
 
 ```json
 {
-  "result": {
+  "workerOutputData": {
     "validation": {
       "valid": true,
       "schemaType": "JSON"
@@ -188,9 +188,9 @@ On success the worker returns `ValidationOutput(true, "JSON")`. The handler send
 }
 ```
 
-In Modeler, set **Outputs** to `=result.validation` → `workerOutputData.validation`. A gateway can now evaluate `=workerOutputData.validation.valid`.
+In Modeler, set **Outputs** to `=workerOutputData.validation` → `workerOutputData.validation`. A gateway can now evaluate `=workerOutputData.validation.valid`.
 
-The header determines the key inside `result`. The BPMN output determines where the value persists. A missing or blank alias falls back to a normalized job type and element ID. For example, `data-transformer` with element ID `B` produces `data_transformer_B`. Use unique targets for parallel branches.
+The header determines the key inside `workerOutputData`. The BPMN output determines where the value persists. A missing or blank alias falls back to a normalized job type and element ID. For example, `data-transformer` with element ID `B` produces `data_transformer_B`. Use unique targets for parallel branches.
 
 ## 4. Other workers
 

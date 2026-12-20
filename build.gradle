@@ -98,8 +98,9 @@ subprojects {
 
 project(':StarterService') {
     sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/FORMS')
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-initiatioon-flow')
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
-    sourceSets.test.resources.srcDir rootProject.file('processes')
+    sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/BPMN')
     springBoot { mainClass = 'com.yogish.camunda.starterservice.StarterServiceApplication' }
     dependencies {
         implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -131,6 +132,6 @@ project(':DataTransformerWorker') {
         implementation 'com.schibsted.spt.data:jslt:0.1.14'
     }
 
-    sourceSets.test.resources.srcDir rootProject.file('processes')
+    sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/BPMN')
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
 }

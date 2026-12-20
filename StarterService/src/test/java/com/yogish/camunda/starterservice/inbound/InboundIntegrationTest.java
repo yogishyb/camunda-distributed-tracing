@@ -52,7 +52,7 @@ class InboundIntegrationTest {
             kafka.afterPropertiesSet();
             var ds = pg.getPostgresDatabase();
             var flyway = Flyway.configure().dataSource(ds).load();
-            assertEquals(2, flyway.migrate().migrationsExecuted);
+            assertEquals(3, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             var store = new ProfileStore(new JdbcTemplate(ds));
             var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
@@ -62,7 +62,8 @@ class InboundIntegrationTest {
                     .thenThrow(new RuntimeException("Temporary broker failure"))
                     .thenReturn(mock(ProcessInstanceEvent.class));
             clearInvocations(selected);
-            var starter = new KafkaWorkflowStarter(client, new WorkflowTracing(OpenTelemetry.noop()));
+            var history = new ProfileInstances(new JdbcTemplate(ds));
+            var starter = new KafkaWorkflowStarter(client, new WorkflowTracing(OpenTelemetry.noop()), history);
             var listeners = new InboundListeners(store, clusters, starter);
             var http = new HttpProfiles(new JdbcTemplate(ds));
             var api = new InboundApi(store, listeners, clusters, http);
@@ -142,6 +143,16 @@ class InboundIntegrationTest {
                 assertEquals("claims", message.sourceMetadata().topic());
                 assertTrue(new ObjectMapper().findAndRegisterModules().valueToTree(captured.getValue())
                         .at("/connectionProfileInboundMessage/CLAIM_RECEIVED/payload").isTextual());
+                var origin = captured.getValue().workflowContext().inboundProfile();
+                await().atMost(Duration.ofSeconds(5)).until(() -> history.page(origin, Long.MAX_VALUE, 2).size() == 1);
+                long firstCursor = history.page(origin, Long.MAX_VALUE, 2).getFirst().cursor();
+                history.record(origin, 101);
+                history.record(origin, 101);
+                history.record(new com.yogish.camunda.common.model.WorkflowContext.Origin("HTTP", origin.id(), origin.name()), 102);
+                var entries = history.page(origin, Long.MAX_VALUE, 5);
+                assertEquals(2, entries.size());
+                assertEquals(101, entries.getFirst().key());
+                assertEquals(firstCursor, history.page(origin, entries.getFirst().cursor(), 1).getFirst().cursor());
                 listeners.close();
                 listeners.restore();
                 awaitListening(api);

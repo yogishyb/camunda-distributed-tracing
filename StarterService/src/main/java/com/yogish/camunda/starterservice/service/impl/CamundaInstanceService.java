@@ -1,5 +1,6 @@
 package com.yogish.camunda.starterservice.service.impl;
 
+import com.yogish.camunda.starterservice.inbound.ProfileInstances;
 import com.yogish.camunda.common.model.InboundMessage;
 import com.yogish.camunda.common.model.WorkflowContext.Origin;
 import com.yogish.camunda.common.model.MessageStartVariables;
@@ -24,8 +25,10 @@ import org.springframework.stereotype.Service;
 public class CamundaInstanceService implements InstanceService {
     private final CamundaClient client;
     private final WorkflowTracing tracing;
+    private final ProfileInstances history;
 
-    public CamundaInstanceService(CamundaClient client, WorkflowTracing tracing) {
+    public CamundaInstanceService(CamundaClient client, WorkflowTracing tracing, ProfileInstances history) {
+        this.history = history;
         this.client = client;
         this.tracing = tracing;
     }
@@ -53,6 +56,7 @@ public class CamundaInstanceService implements InstanceService {
         MessageStartVariables variables = new MessageStartVariables(request.incomingMessage(), tracing.createWorkflowContext().withOrigin(request.origin()));
         ProcessInstanceEvent instance = selected.variables(variables).send().join();
         span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));
+        history.record(request.origin(), instance.getProcessInstanceKey());
         span.setAttribute("camunda.process.version", instance.getVersion());
         return new InstanceStartResponseDto(Long.toString(instance.getProcessInstanceKey()),
                 instance.getBpmnProcessId(), instance.getVersion());

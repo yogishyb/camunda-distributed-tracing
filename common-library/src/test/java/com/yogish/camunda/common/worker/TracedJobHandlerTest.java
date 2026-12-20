@@ -80,7 +80,7 @@ class TracedJobHandlerTest {
             JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
             when(job.getVariablesAsType(JobVariables.class)).thenReturn(
                     new JobVariables(null, JsonNodeFactory.instance.objectNode()));
-            when(job.getCustomHeaders()).thenReturn(Map.of("workerOutputName", "validation"));
+            when(job.getCustomHeaders()).thenReturn(Map.of("workerOutputKeyName", "validation"));
             AbstractJobHandler<ObjectNode, Map<String, Object>> handler = new AbstractJobHandler<>(mock(CamundaClient.class), "worker", tracing, ObjectNode.class) {
                 @Override
                 protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
@@ -88,8 +88,8 @@ class TracedJobHandlerTest {
                 }
             };
             handler.handle(commands, job);
-//            verify(commands.newCompleteCommand(0L).variables(new WorkerResult<>(Map.of(
-//                    "validation", Map.of("workflowContext", Map.of()))))).send();
+            verify(commands.newCompleteCommand(0L).variables(new WorkerResult<>(Map.of(
+                    "validation", Map.of("workflowContext", Map.of()))))).send();
             verify(commands, never()).newFailCommand(anyLong());
             assertEquals(StatusCode.UNSET, exporter.getFinishedSpanItems().getFirst().getStatus().getStatusCode());
         }

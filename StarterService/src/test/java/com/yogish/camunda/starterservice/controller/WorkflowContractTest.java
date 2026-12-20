@@ -96,6 +96,7 @@ class WorkflowContractTest {
             String source = model.equals("payment-events") ? "=connectionProfileInboundMessage"
                     : "=if get value(connectionProfileInboundMessage, \"@manual\") != null then { " + slot
                     + ": get value(connectionProfileInboundMessage, \"@manual\") } else connectionProfileInboundMessage";
+            if (model.equals("payment-events")) expected.put("startHttpProfileId", "=workflowContext.inboundProfile.id");
             expected.put("MESSAGES_DATA", source);
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
@@ -114,7 +115,7 @@ class WorkflowContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"data-processing", "claim-validation", "payment-events", "parallel-results"})
+    @ValueSource(strings = {"data-processing", "claim-validation", "payment-events", "parallel-results", "PAYMENT_INITIATION_PROCCESSOR_WORKFLOW"})
     void mappingsMatchOutputResolverAndIsolateMessageSlots(String model) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -130,7 +131,7 @@ class WorkflowContractTest {
                 NodeList headers = task.getElementsByTagName("zeebe:header");
                 for (int h = 0; h < headers.getLength(); h++) {
                     Element header = (Element) headers.item(h);
-                    if ("workerOutputName".equals(header.getAttribute("key"))) {
+                    if ("workerOutputKeyName".equals(header.getAttribute("key"))) {
                         alias = header.getAttribute("value");
                     }
                 }
@@ -147,8 +148,16 @@ class WorkflowContractTest {
                     Element mapping = (Element) inputs.item(0);
                     assertEquals("workerConfig", mapping.getAttribute("target"));
                     if (type.equals("data-validator")) {
+                        assertTrue(java.util.stream.IntStream.range(0, headers.getLength())
+                                .mapToObj(i -> (Element) headers.item(i))
+                                .anyMatch(h -> "dmnTableName".equals(h.getAttribute("key"))
+                                        && !h.getAttribute("value").isBlank()));
                         String source = mapping.getAttribute("source");
-                        String message = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
+                        String message = switch (model) {
+                            case "claim-validation" -> "CLAIM_RECEIVED_MESSAGE";
+                            case "PAYMENT_INITIATION_PROCCESSOR_WORKFLOW" -> "PAYMENT_INITIATION_REQUEST_MSG";
+                            default -> "paymentReceived";
+                        };
                         assertTrue(source.contains("payloadToValidate: MESSAGES_DATA." + message + ".payload,"));
                         assertTrue(source.contains("dmnLookupParameters:"));
                         if (model.equals("claim-validation")) {
