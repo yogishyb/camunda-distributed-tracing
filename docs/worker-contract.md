@@ -98,13 +98,13 @@ The Kafka listener reads the active connection profile, resolves the process ver
 }
 ```
 
-HTTP uses a single `ingestionMessage` envelope. Its `attributes` object can carry typed metadata. Kafka uses `headers` and `sourceMetadata`. Neither transport needs a lookup header for this claim.
+HTTP and Kafka use the same named map. Each HTTP entry has a payload and attributes. The HTTP `attributes` object can carry typed metadata. Kafka uses `headers` and `sourceMetadata`. Neither transport needs a lookup header for this claim.
 
 | Event | Output source | Target |
 |---|---|---|
-| Claim start, either transport | `=if is defined(connectionProfileInboundMessage) then connectionProfileInboundMessage else { CLAIM_RECEIVED_MESSAGE: ingestionMessage }` | `MESSAGES_DATA` |
+| Profile start, either transport | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | Claim start | `=workflowContext` | `workflowContext` |
-| Example HTTP approval catch | `=ingestionMessage` | `MESSAGES_DATA.paymentApproved` |
+| Example HTTP approval catch | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 
 Use the whole-map assignment at the start. On a callback, a nested target keeps other messages. Reusing a key replaces that entry. The approval example belongs to [payment-events.bpmn](../processes/payment-events.bpmn). Kafka profiles currently start instances only.
 

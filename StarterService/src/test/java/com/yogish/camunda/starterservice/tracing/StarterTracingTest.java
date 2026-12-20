@@ -69,7 +69,7 @@ class StarterTracingTest {
             assertEquals(result.getResponse().getHeader("X-Trace-Id"), workflow.getTraceId());
             assertEquals(http.getSpanId(), workflow.getParentSpanId());
             assertEquals(workflow.getSpanId(), Span.fromContext(remote).getSpanContext().getSpanId());
-            assertEquals("{}", variables.ingestionMessage().payload());
+            assertEquals("{}", variables.connectionProfileInboundMessage().get(MessageStartVariables.MANUAL_KEY).payload());
         }
     }
 }

@@ -71,9 +71,9 @@ In Modeler configure these start outputs. The first assignment copies the entire
 | `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
-Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. Existing HTTP workflows use a different start envelope. Do not point a Kafka profile at an unchanged HTTP model.
+Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. HTTP profiles use the same map. Check the selected message key and the transport-specific fields used by downstream tasks.
 
-For a future **sequential intermediate catch** carrying this same envelope, use `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` targeting `MESSAGES_DATA`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MESSAGES_DATA.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
+For a **sequential intermediate catch** carrying this same envelope, use `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` targeting `MESSAGES_DATA`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MESSAGES_DATA.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
 
 ## Runtime and operations
 

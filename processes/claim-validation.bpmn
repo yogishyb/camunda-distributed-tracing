@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=if is defined(connectionProfileInboundMessage) then connectionProfileInboundMessage else { CLAIM_RECEIVED_MESSAGE: ingestionMessage }" target="MESSAGES_DATA" />
+          <zeebe:output source="=if get value(connectionProfileInboundMessage, &quot;@manual&quot;) != null then { CLAIM_RECEIVED_MESSAGE: get value(connectionProfileInboundMessage, &quot;@manual&quot;) } else connectionProfileInboundMessage" target="MESSAGES_DATA" />
           <zeebe:output source="=workflowContext" target="workflowContext" />
         </zeebe:ioMapping>
       </extensionElements>

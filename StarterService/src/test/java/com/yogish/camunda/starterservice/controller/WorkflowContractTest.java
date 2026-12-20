@@ -54,8 +54,8 @@ class WorkflowContractTest {
         assertEquals(variables, zeebe.fromJson(encoded, MessageStartVariables.class));
         JsonNode root = mapper.readTree(encoded);
         assertEquals(2, root.size());
-        assertFalse(root.required("ingestionMessage").has("messageName"));
-        assertEquals(message.payload(), root.required("ingestionMessage").required("payload").textValue());
+        assertFalse(root.required("connectionProfileInboundMessage").required(MessageStartVariables.MANUAL_KEY).has("messageName"));
+        assertEquals(message.payload(), root.required("connectionProfileInboundMessage").required(MessageStartVariables.MANUAL_KEY).required("payload").textValue());
         assertTrue(root.required("workflowContext").has("traceContext"));
     }
 
@@ -75,7 +75,7 @@ class WorkflowContractTest {
         JsonNode root = mapper.readTree(zeebe.toJson(envelope));
         assertEquals(start, root.has("workflowContext"));
         assertEquals(start ? 2 : 1, root.size());
-        assertEquals(message.messageId(), root.required("ingestionMessage").required("messageId").textValue());
+        assertEquals(message.messageId(), root.required("connectionProfileInboundMessage").required(name).required("messageId").textValue());
     }
 
     @ParameterizedTest
@@ -93,11 +93,10 @@ class WorkflowContractTest {
                     "http://camunda.org/schema/zeebe/1.0", "output");
             String slot = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
             var expected = new java.util.HashMap<String, String>();
-            if (model.equals("claim-validation")) {
-                expected.put("MESSAGES_DATA", "=if is defined(connectionProfileInboundMessage) then connectionProfileInboundMessage else { CLAIM_RECEIVED_MESSAGE: ingestionMessage }");
-            } else {
-                expected.put("MESSAGES_DATA." + slot, "=ingestionMessage");
-            }
+            String source = model.equals("payment-events") ? "=connectionProfileInboundMessage"
+                    : "=if get value(connectionProfileInboundMessage, \"@manual\") != null then { " + slot
+                    + ": get value(connectionProfileInboundMessage, \"@manual\") } else connectionProfileInboundMessage";
+            expected.put("MESSAGES_DATA", source);
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
                 assertEquals("CLAIM_VALIDATION_WF", ((Element) starts.item(0).getParentNode()).getAttribute("id"));
@@ -168,9 +167,8 @@ class WorkflowContractTest {
                     NodeList outputs = event.getElementsByTagName("zeebe:output");
                     assertEquals(1, outputs.getLength());
                     Element mapping = (Element) outputs.item(0);
-                    assertEquals("=ingestionMessage", mapping.getAttribute("source"));
-                    assertEquals("MESSAGES_DATA." + event.getAttribute("name"), mapping.getAttribute("target"));
-                    assertTrue(targets.add(mapping.getAttribute("target")));
+                    assertEquals("=context merge([MESSAGES_DATA, connectionProfileInboundMessage])", mapping.getAttribute("source"));
+                    assertEquals("MESSAGES_DATA", mapping.getAttribute("target"));
                 }
             }
         }

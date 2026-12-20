@@ -4,7 +4,7 @@
 
 This example follows payment PAY001 from ingestion through an external validation callback. The callback and decision values are illustrative. The repository’s payment-events example uses approval and settlement callbacks.
 
-Kafka and HTTP share the case-sensitive `MESSAGES_DATA` namespace. For a Kafka start, map `=connectionProfileInboundMessage` to `MESSAGES_DATA`. The profile supplies the key. The HTTP example below uses a literal slot selected by the BPMN author.
+All StarterService routes send a named map under `connectionProfileInboundMessage`. A profile supplies the key. The start event copies that map to `MESSAGES_DATA`. See [manual starts](http-profiles.md#manual-starts-and-migration) for the reserved test key.
 
 ## 1. Start the workflow
 
@@ -18,17 +18,19 @@ An active HTTP profile resolves `messageName` from its linked definition. Manual
       "tracestate": null
     }
   },
-  "ingestionMessage": {
-    "messageId": "MSG-001",
-    "messageName": "paymentReceived",
-    "contentType": "application/json",
-    "payload": "{\"paymentId\":\"PAY001\",\"amount\":150000}",
-    "attributes": {
-      "clientCode": "CLIENT-A",
-      "schemaId": "PAYMENT-V1",
-      "paymentId": "PAY001"
-    },
-    "receivedAt": "2026-12-20T04:00:00Z"
+  "connectionProfileInboundMessage": {
+    "paymentReceived": {
+      "messageId": "MSG-001",
+      "messageName": "paymentReceived",
+      "contentType": "application/json",
+      "payload": "{\"paymentId\":\"PAY001\",\"amount\":150000}",
+      "attributes": {
+        "clientCode": "CLIENT-A",
+        "schemaId": "PAYMENT-V1",
+        "paymentId": "PAY001"
+      },
+      "receivedAt": "2026-12-20T04:00:00Z"
+    }
   }
 }
 ```
@@ -41,12 +43,12 @@ Select the start event and add these entries under **Outputs**.
 
 | FEEL source | Target |
 |---|---|
-| `=ingestionMessage` | `MESSAGES_DATA.paymentReceived` |
+| `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | `=workflowContext` | `workflowContext` |
 | `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
-Use a literal target for each workflow. For a claim, use `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. Changing a routing name alone does not change the BPMN target.
+Use the name of the linked message definition as the key expected by downstream expressions, such as `paymentReceived` or `CLAIM_RECEIVED_MESSAGE`.
 
 ## 2. Receive an intermediate message
 
@@ -54,15 +56,17 @@ For this example, correlate the callback using `=MESSAGES_DATA.paymentReceived.a
 
 ```json
 {
-  "ingestionMessage": {
-    "messageId": "MSG-002",
-    "messageName": "validationResponse",
-    "contentType": "application/json",
-    "payload": "{\"status\":\"APPROVED\",\"riskScore\":25}",
-    "attributes": {
-      "paymentId": "PAY001"
-    },
-    "receivedAt": "2026-12-20T04:01:00Z"
+  "connectionProfileInboundMessage": {
+    "validationResponse": {
+      "messageId": "MSG-002",
+      "messageName": "validationResponse",
+      "contentType": "application/json",
+      "payload": "{\"status\":\"APPROVED\",\"riskScore\":25}",
+      "attributes": {
+        "paymentId": "PAY001"
+      },
+      "receivedAt": "2026-12-20T04:01:00Z"
+    }
   }
 }
 ```
@@ -71,7 +75,7 @@ Configure only one output on the intermediate message catch event.
 
 | FEEL source | Target |
 |---|---|
-| `=ingestionMessage` | `MESSAGES_DATA.validationResponse` |
+| `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 
 Reinitializing the other roots here would erase earlier results. Reusing a message slot replaces its previous value.
 
@@ -146,11 +150,11 @@ See the [claim process state and worker contract](worker-contract.md) for the ex
 | `MESSAGES_DATA` | Named inbound message envelopes | Start and catch event outputs |
 | `workerOutputData` | Results keyed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | Initialized at start, future extractor |
-| `ingestionMessage` | Input to an event | StarterService |
+| `connectionProfileInboundMessage` | Input to an event | StarterService |
 | `workerConfig` | Task-local configuration for workers such as the validator | Task input mapping |
 | `result` | Named worker completion result | Shared job handler |
 
-Direct creation can leave `ingestionMessage` at process scope. Downstream tasks should read the named slot. The transformer exposes only the four standard roots.
+Direct creation can leave `connectionProfileInboundMessage` at process scope. Downstream tasks should read the named slot. The transformer exposes only the four standard roots.
 
 ## 5. Combine the two messages in JSLT
 

@@ -48,7 +48,7 @@ curl -fS http://localhost:8080/start-service/start/file \
 
 For the existing demo, use `workflowName=data-processing` instead. Start its remaining workers if needed. The endpoint returns the instance key as soon as the instance is created; use Operate to observe asynchronous validation.
 
-The starter keeps the UTF-8 file in `ingestionMessage.payload` and the parsed object in `ingestionMessage.attributes`. The BPMN start event chooses the message slot.
+After the start mapping, the UTF-8 file is in `MESSAGES_DATA.paymentReceived.payload` and the parsed object is in `MESSAGES_DATA.paymentReceived.attributes`. The payment BPMN maps the manual test key @manual to paymentReceived.
 
 ## 4. Test cases
 

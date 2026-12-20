@@ -41,13 +41,13 @@ The span tree shows parent-child relationships, not the BPMN execution order. Ea
 
 OpenTelemetry Context is process/thread-local. It cannot travel between applications or survive an asynchronous broker boundary without serialization. The starter injects W3C propagation headers into a JSON-compatible map when starting the workflow.
 
-The [workflow contract](../design-discussion/contract.md) documents the complete JSON state, typed records and input/output mappings. Direct and message starts both send MessageStartVariables containing ingestionMessage and workflowContext. The start event maps both and initializes decisions and workerOutputData.
+The [workflow contract](../design-discussion/contract.md) documents the complete JSON state, typed records and input/output mappings. Direct and message starts both send MessageStartVariables containing connectionProfileInboundMessage and workflowContext. The start event maps both and initializes decisions and workerOutputData.
 
 tracestate is included when present. Workers extract the carrier using the W3C propagator, create a new span with that parent, make it current inside a try-with-resources Scope, and end it in finally. Each attempt gets a unique span ID. If an older workflow has no valid context, the worker starts an independent trace from Context.root() instead of accidentally inheriting a previous job's thread-local context.
 
 ## Protecting context from intermediate events
 
-Intermediate publications carry only ingestionMessage. Each catch event maps it to its own MESSAGES_DATA property. Workers send only result, and the model maps its named property to workerOutputData. An administrator or an incorrect BPMN mapping can still replace workflowContext. Publisher spans for callbacks are separate from the workflow trace. See the [multi-event exercise](../examples/payment-processor/requests/README.md).
+Intermediate publications carry only connectionProfileInboundMessage. Each catch event maps it to its own MESSAGES_DATA property. Workers send only result, and the model maps its named property to workerOutputData. An administrator or an incorrect BPMN mapping can still replace workflowContext. Publisher spans for callbacks are separate from the workflow trace. See the [multi-event exercise](../examples/payment-processor/requests/README.md).
 
 ## Failure behavior
 

@@ -48,18 +48,19 @@ InboundMessage has String messageId, messageName, contentType and payload, a Map
 
 ## Ingestion and event mappings
 
-The HTTP field is `incomingMessage`. StarterService constructs an InboundMessage and sends it as `ingestionMessage` for direct starts, message starts and callbacks. Java never selects a MESSAGES_DATA key. The server-assigned messageName identifies the envelope or subscription. A BPMN output target is a literal path selected by the workflow author.
+StarterService sends a single-entry map named `connectionProfileInboundMessage` to Zeebe for Kafka and HTTP, including callbacks. The key is the linked message definition name. HTTP request DTOs keep their external `incomingMessage` field. The inner HTTP message has attributes, while Kafka provides headers and source metadata.
 
-In Modeler, select the start event and add these Outputs. Use the payment target for data-processing, parallel-results, payment-events and PAYMENT_PROCESSOR. For CLAIM_VALIDATION_WF, target MESSAGES_DATA with the Kafka envelope or wrap the HTTP ingestionMessage under CLAIM_RECEIVED_MESSAGE. Forward workflowContext. The validator output creates workerOutputData when needed.
+| Event | FEEL source | Target |
+|---|---|---|
+| Profile start | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
+| Start | `=workflowContext` | `workflowContext` |
+| Start, optional | `={}` | `workerOutputData` |
+| Start, optional | `={}` | `decisions` |
+| Sequential message catch | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 
-| FEEL source | Target |
-|---|---|
-| `=ingestionMessage` | `MESSAGES_DATA.paymentReceived` or `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE` |
-| `=workflowContext` | `workflowContext` |
-| `={}` | `workerOutputData` |
-| `={}` | `decisions` |
+Manual starts use the reserved `@manual` key. The payment and claim models normalize it to the slot their workers expect. See [HTTP configuration](../docs/http-profiles.md#manual-starts-and-migration).
 
-Direct creation supplies root variables. The source ingestionMessage can remain at process scope after mapping. Consumers read the named slot. For an intermediate catch, add only the message output. Initializing the other roots again would erase prior worker results and decisions.
+Direct creation supplies root variables. The source connectionProfileInboundMessage can remain at process scope after mapping. Consumers read the named slot. For an intermediate catch, add only the message output. Initializing the other roots again would erase prior worker results and decisions.
 
 Deploy updated models and starter together. Drain old subscriptions before switching callback envelopes. Older deployed definitions that read incomingMessage or expect prebuilt MESSAGES_DATA need migration before use with this starter.
 
@@ -68,14 +69,14 @@ Deploy updated models and starter together. Drain old subscriptions before switc
 | /ingestion/{profile} | Raw JSON or multipart | Start using the linked process and definition | 200 with instanceId and resolved version |
 | /start/file | Multipart file and JSON attributes | Create an instance directly with the uploaded payload | 200 with instanceId and resolved version |
 | /start | JSON StartRequest | Create an instance directly with MessageStartVariables and the requested version or latest | 200 with instanceId and resolved version |
-| /messages/{profile} (message start) | JSON CorrelationRequest | Publish MessageStartVariables with ingestionMessage and workflowContext | 202 with messageId and messageKey |
-| /messages/{profile} (callback) | JSON CorrelationRequest | Publish MessageVariables with ingestionMessage alone | 202 with messageId and messageKey |
+| /messages/{profile} (message start) | JSON CorrelationRequest | Publish MessageStartVariables with connectionProfileInboundMessage and workflowContext | 202 with messageId and messageKey |
+| /messages/{profile} (callback) | JSON CorrelationRequest | Publish MessageVariables with connectionProfileInboundMessage alone | 202 with messageId and messageKey |
 
 See [HTTP profile setup](../docs/http-profiles.md). The HTTP entry points return X-Trace-Id. HTTP clients omit messageName. HTTP profiles resolve message names from PostgreSQL. Manual starts omit the name. For file uploads, send attributes as a JSON object in a text form field. Use {} for no attributes. An intermediate publication has its own HTTP trace and never sends the original workflow context. Later jobs restore the start parent. An incoming callback trace is not linked automatically.
 
 All publication routes use Zeebe's publish command. The configured name and correlation key determine the subscription. The endpoint path alone cannot constrain which process receives a publication. Choose unambiguous names and keys, including across versions and processes. The platform adds no workflow prefix. An acknowledgement only confirms publication. Zero TTL requires an active subscription, while positive TTL permits buffering. Use fresh message IDs for new events. Message IDs alone do not guarantee permanent deduplication.
 
-In payment-events.bpmn the message start maps `=ingestionMessage` to `MESSAGES_DATA.paymentReceived`, forwards workflowContext and initializes workerOutputData and decisions with `={}`. The two catches map `=ingestionMessage` to `MESSAGES_DATA.paymentApproved` and `MESSAGES_DATA.paymentSettled`. The BPMN target is the internal reference for subsequent FEEL expressions. It can differ from the external subscription name. A future modeler can display the internal reference and generate this mapping. A repeated write to one slot replaces the previous value. Choose distinct slots for independent events.
+In payment-events.bpmn the start copies connectionProfileInboundMessage to MESSAGES_DATA. Each sequential catch uses =context merge([MESSAGES_DATA, connectionProfileInboundMessage]) to retain the other keys. A repeated name replaces the previous entry.
 
 ## Worker contract
 

@@ -30,6 +30,14 @@ The claim file contains `{"claimId":"C001","tenantId":"ACME","revision":2}`. The
 
 ## Manual starts and migration
 
-The existing /start and /start/file endpoints still accept a workflow ID and optional version for testing. They omit messageName from the inbound envelope. The start event maps ingestionMessage to its own MESSAGES_DATA key. Callers never supply a Zeebe subscription name.
+The existing /start and /start/file endpoints still accept a workflow ID and optional version for testing. They omit messageName from the inbound envelope. The single entry in `connectionProfileInboundMessage` uses the reserved key `@manual` for these profile-free tests. Set the start output target to `MESSAGES_DATA`. For models supporting both manual and profile starts, the claim example uses:
+
+```feel
+=if get value(connectionProfileInboundMessage, "@manual") != null
+ then { CLAIM_RECEIVED_MESSAGE: get value(connectionProfileInboundMessage, "@manual") }
+ else connectionProfileInboundMessage
+```
+
+Use `paymentReceived` in place of the claim key for the payment model. Profile-only models can map `=connectionProfileInboundMessage` directly. Redeploy the updated models before sending the new envelope. Drain or migrate outstanding instances and buffered callbacks. Callers never supply a Zeebe subscription name.
 
 Before switching existing publishers, provision and activate their profiles. Old YAML values are no longer read. To keep the original demo URLs, use the profile names above. There is no fallback to an arbitrary subscription. The API and console are for local development only.

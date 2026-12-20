@@ -23,7 +23,7 @@ See the [four-root variable contract](design-discussion/contract.md) and [reques
 
 [Workflow JSON structure and mapping examples](docs/Camunda_Workflow_JSON_Structure.md)
 
-HTTP starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `MESSAGES_DATA.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
+All StarterService starts send `connectionProfileInboundMessage` and `workflowContext`. The message map is keyed by definition name. Map it to `MESSAGES_DATA` at start and merge subsequent callbacks. Manual tests use the reserved `@manual` key. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings). Redeploy changed BPMN before switching StarterService.
 
 Use [HTTP profiles](docs/http-profiles.md) to configure direct starts and message subscriptions in the console. Send JSON or multipart business files to `POST /start-service/ingestion/{profile}` and correlation requests to `POST /start-service/messages/{profile}`. Activate the profile first. Manual `/start` and `/start/file` calls omit messageName and keep their workflow selection.
 
