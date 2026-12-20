@@ -61,6 +61,112 @@ Flow Designer, Flow Deploy and Flow Control are logical modules within Flow Mana
 
 Camunda remains the execution engine. Operate provides instance inspection, Tasklist handles human tasks, and Jaeger shows instrumented operations. Studio links to these tools. PostgreSQL stores platform configuration and associations. It does not replace Zeebe's execution state.
 
+## Physical modules, UI hosting and API ownership
+
+The target deployment topology is below. These are future boundaries, not a requirement to rename Gradle modules or introduce new services in phase one.
+
+| Component | Physical form | UI | API ownership |
+|---|---|---|---|
+| `flow-studio` | Independent React/TypeScript application served by Nginx | All custom platform screens, including runtime operations | Consumes authenticated APIs; no business API |
+| `flow-manager` | Spring Boot application | None | Management REST APIs |
+| Flow Designer, Flow Deploy, Flow Control | Logical packages inside Flow Manager | None | Management endpoints exposed by Flow Manager |
+| `flow-gateway` | Spring Boot runtime application (initially StarterService) | No dedicated UI in target architecture | Runtime intake HTTP APIs and transport adapters |
+| `flow-workers` | Independently deployable worker applications | None | Zeebe job handlers; no business HTTP API required |
+| `flow-sdk` | Shared Java library (evolution of common-library) | None | Java contracts, not network endpoints |
+| `infrastructure` | Deployment and infrastructure configuration | None | None |
+
+Studio is deployed independently from Manager and Gateway. Nginx serves compiled frontend assets and SPA routes. Configure authenticated API routing without exposing database, broker or engine credentials to the browser. Operate, Tasklist, Jaeger and Kafbat retain their own UIs.
+
+### Proposed repository structure
+
+```text
+flow-platform/
+  flow-studio/
+    src/
+      dashboard/
+      designer/
+      connections/
+      deployments/
+      runtime/
+      monitoring/
+      administration/
+  flow-manager/
+    api/
+    designer/
+    deploy/
+    control/
+    security/
+    audit/
+  flow-gateway/
+    profile/
+    intake/
+    runtime/
+    workflow/
+    history/
+    observability/
+    bootstrap/
+  flow-workers/
+    data-validator/
+    data-transformer/
+    notification-worker/
+  flow-sdk/
+    contracts/
+    tracing/
+    worker/
+    exceptions/
+  infrastructure/
+    docker/
+    kubernetes/
+    database/
+```
+
+The tree is illustrative: retain existing worker modules and names until migration is justified. Manager feature packages are not separate deployables. Studio feature packages are not separate frontend applications.
+
+### Management and runtime API boundaries
+
+The following management URL families are proposed, not existing routes.
+
+| API family | Owner inside Flow Manager |
+|---|---|
+| `/api/design/**` | Flow Designer |
+| `/api/profiles/**` | Flow Designer |
+| `/api/mappings/**` | Flow Designer |
+| `/api/deployments/**` | Flow Deploy |
+| `/api/approvals/**` | Flow Deploy |
+| `/api/runtime/**` | Flow Control |
+| `/api/monitoring/**` | Flow Control, coordinating read-only history and engine queries |
+| `/api/admin/**` | Flow Manager |
+
+Gateway owns actual message intake, JSON and multipart uploads, direct workflow starts, message starts and callbacks. Kafka and future JMS/SFTP adapters are runtime entry points, not management REST APIs. Preserve existing public URLs during phase one, including the profile-free test paths. Health and metrics endpoints are operational endpoints, not business APIs.
+
+Studio's runtime workspace calls Manager for desired state, observed state, pause, resume, drain and retry. Manager authorizes and audits changes; Control writes desired state to the runtime store; Gateway reconciles and reports observed state. A pause request is not proof that the listener has stopped. Manager does not process individual inbound messages.
+
+For Studio's real Send payload action, the choice between a directly authenticated Gateway endpoint and a Manager proxy remains open. In either case Gateway owns dispatch, and the action must be authorized, audited and visibly distinct from a side-effect-free preview.
+
+### Internal communication and runtime independence
+
+Designer writes drafts; Deploy verifies and promotes immutable runtime snapshots and deploys engine resources; Control updates desired state. Gateway reads promoted snapshots and desired state, writes observations and confirmed instance associations, and dispatches to Zeebe. Workers receive jobs from Zeebe and execute business logic. Manager reads runtime status and history through authorized read contracts; it does not require a synchronous call on every message. Gateway must not depend on Studio or Manager availability for each intake attempt, subject to runtime store availability and the configured stale-state policy.
+
+### Gateway API versus non-API packages
+
+| Package | Classification |
+|---|---|
+| `intake.adapter` | Inbound HTTP API and non-HTTP transport entry points |
+| `management` | Transitional console and management APIs; migrate to Manager later |
+| `profile.domain`, `profile.application` | Internal domain and application logic |
+| `intake.application` | Internal intake use case |
+| `runtime` | Internal lifecycle and reconciliation |
+| `workflow`, `workflow.adapter.camunda` | Internal dispatch and outbound engine integration |
+| `history` | Internal recording and querying |
+| `observability` | Internal instrumentation |
+| `bootstrap` | Internal wiring and configuration |
+
+Non-API means no direct business HTTP endpoint; outbound adapters and internal Java contracts may still communicate with other systems.
+
+### Migration boundary
+
+Phase one retains the existing StarterService Gradle module, static console and compatible endpoints. Refactor execution behind the package boundaries above without introducing Studio, Manager or physical module renames. Later migrate management APIs and UI to Manager and Studio, and remove the transitional Gateway console only after feature parity and verified release isolation.
+
 ## Flow Gateway internals
 
 ### Current code and proposed ownership
