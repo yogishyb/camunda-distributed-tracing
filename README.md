@@ -16,13 +16,13 @@ flowchart LR
     Config --> Gateway[Flow Gateway]
     Kafka --> Gateway
     HTTP --> Gateway
-    Gateway <-->|Profiles and history| DB[(Gateway PostgreSQL)]
+    Gateway <-->|Profiles, instance history and Kafka failures| DB[(Gateway PostgreSQL)]
     Gateway --> Zeebe
     Zeebe --> Workers[Flow Workers]
     Starter[StarterService - retained] --> Zeebe
 ```
 
-[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state and history remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter.
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Retryable Kafka failures keep their offsets uncommitted; terminal rejections require a durable failure record before acknowledgement. The future runtime Gateway console will expose per-connection failure history; Studio design-time views are separate.
 
 | Module | Responsibility |
 |---|---|

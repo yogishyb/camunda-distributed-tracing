@@ -3,6 +3,8 @@ package com.yogish.camunda.flowgateway.inbound;
 import com.yogish.camunda.common.model.WorkflowContext;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.flowgateway.workflow.adapter.camunda.CamundaWorkflowEngine;
+import com.yogish.camunda.flowgateway.error.GatewayException;
+import com.yogish.camunda.flowgateway.error.FailureCode;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ProcessInstanceEvent;
 import io.opentelemetry.api.OpenTelemetry;
@@ -92,7 +94,9 @@ class RuntimeDispatcherTest {
         var command = client.newCreateInstanceCommand().bpmnProcessId("claim-process").latestVersion();
         when(command.variables(any(BpmnInboundVariables.ProfileStart.class)).send().join())
                 .thenThrow(new IllegalStateException("Unavailable"));
-        assertThrows(IllegalStateException.class, () -> dispatcher.start(httpProfile, InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8))));
+        assertEquals(FailureCode.CAMUNDA_OUTCOME_UNKNOWN,
+                assertThrows(GatewayException.class, () -> dispatcher.start(httpProfile,
+                        InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8)))).code());
         verifyNoInteractions(history);
     }
 

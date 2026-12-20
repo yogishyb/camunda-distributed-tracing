@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.response.ProcessInstanceEvent;
+import io.camunda.client.api.command.ClientStatusException;
+import io.grpc.Status;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import io.opentelemetry.api.OpenTelemetry;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.nio.charset.StandardCharsets;
@@ -57,22 +61,28 @@ class InboundIntegrationTest {
             kafka.afterPropertiesSet();
             var ds = pg.getPostgresDatabase();
             var flyway = Flyway.configure().dataSource(ds).load();
-            assertEquals(3, flyway.migrate().migrationsExecuted);
+            assertEquals(4, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             var store = new ProfileStore(new JdbcTemplate(ds));
             var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
             var client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
             var selected = client.newCreateInstanceCommand().bpmnProcessId("kafka-intake").version(3);
+            var available = new AtomicBoolean(false);
             when(selected.variables(any(BpmnInboundVariables.ProfileStart.class)).send().join())
-                    .thenThrow(new RuntimeException("Temporary broker failure"))
-                    .thenReturn(mock(ProcessInstanceEvent.class));
+                    .thenAnswer(invocation -> {
+                        if (!available.get()) throw new ClientStatusException(Status.UNAVAILABLE, null);
+                        return mock(ProcessInstanceEvent.class);
+                    });
             clearInvocations(selected);
             var history = new ProfileInstances(new JdbcTemplate(ds));
             var tracing = new WorkflowTracing(OpenTelemetry.noop());
             var dispatcher = new RuntimeDispatcher(new CamundaWorkflowEngine(client, tracing, history), tracing);
             var http = new HttpProfiles(new JdbcTemplate(ds));
             var resolver = new RuntimeProfileResolver(store, http);
-            var listeners = new InboundListeners(store, clusters, new KafkaMessageAdapter(dispatcher), resolver);
+            var failures = new KafkaDeadLetterStore(new JdbcTemplate(ds));
+            var processor = new KafkaIngestionProcessor(resolver, new KafkaMessageAdapter(dispatcher), failures);
+            var listeners = new InboundListeners(store, clusters, processor, 5000);
+            var failureMvc = MockMvcBuilders.standaloneSetup(new KafkaFailureApi(resolver, failures)).build();
             var api = new InboundApi(store, listeners, clusters, http);
             var mvc = MockMvcBuilders.standaloneSetup(api).build();
             try (var producer = new KafkaProducer<String,String>(
@@ -148,13 +158,51 @@ class InboundIntegrationTest {
                     });
                 }
                 verify(selected, never()).variables(any(BpmnInboundVariables.ProfileStart.class));
+                var nullRow = failures.page(1, Long.MAX_VALUE, 10).getFirst();
+                assertEquals("NULL_PAYLOAD", nullRow.code());
+                assertEquals(KafkaDeadLetterStore.State.REJECTED, nullRow.state());
+                assertNull(nullRow.payloadBytes());
+                assertFalse(nullRow.retryable());
                 assertEquals("Listening", api.profiles().getFirst().status());
                 String value = "{\"claimId\":\"C001\"}";
                 var record = new ProducerRecord<>("claims", "key", value);
                 record.headers().add("tenantId", "ACME".getBytes(StandardCharsets.UTF_8));
+                record.headers().add("binary", new byte[]{(byte) 0xff});
+                record.headers().add("binary", null);
                 producer.send(record).get();
+                var key = new KafkaDeadLetterStore.RecordKey(1, "local", "claim-test", "claims", 0, 1);
+                await().atMost(Duration.ofSeconds(15)).until(() ->
+                        failures.state(key).orElse(null) == KafkaDeadLetterStore.State.RETRY_PENDING);
+                await().atMost(Duration.ofSeconds(15)).until(() ->
+                        failures.page(1, Long.MAX_VALUE, 10).getFirst().failureAttempts() >= 2);
+                assertEquals(1L, committedOffset(kafka, "claims"));
+                assertEquals(2, failures.page(1, Long.MAX_VALUE, 10).size());
+                var db = new JdbcTemplate(ds);
+                assertArrayEquals(value.getBytes(StandardCharsets.UTF_8), db.queryForObject(
+                        "select payload from kafka_dead_letter where profile_id=1 and record_offset=1", byte[].class));
+                assertArrayEquals("key".getBytes(StandardCharsets.UTF_8), db.queryForObject(
+                        "select record_key from kafka_dead_letter where profile_id=1 and record_offset=1", byte[].class));
+                var headers = new ObjectMapper().readTree(db.queryForObject(
+                        "select headers::text from kafka_dead_letter where profile_id=1 and record_offset=1", String.class));
+                assertEquals("/w==", headers.get(1).get("valueBase64").asText());
+                assertTrue(headers.get(2).get("valueBase64").isNull());
+                var pending = failures.page(1, Long.MAX_VALUE, 10).getFirst();
+                assertEquals("CAMUNDA_UNAVAILABLE", pending.code());
+                assertTrue(pending.retryable());
+                assertTrue(pending.outcomeUnknown());
+                failureMvc.perform(get("/api/inbound/profiles/1/failures").param("limit", "1"))
+                        .andExpect(status().isOk())
+                        .andExpect(MockMvcResultMatchers.jsonPath("$.failures[0].state").value("RETRY_PENDING"))
+                        .andExpect(MockMvcResultMatchers.jsonPath("$.failures[0].reason").value("Camunda is unavailable"))
+                        .andExpect(MockMvcResultMatchers.jsonPath("$.failures[0].payload").doesNotExist())
+                        .andExpect(MockMvcResultMatchers.jsonPath("$.next").exists());
+                available.set(true);
+                await().atMost(Duration.ofSeconds(20)).until(() ->
+                        failures.state(key).orElse(null) == KafkaDeadLetterStore.State.RECOVERED);
+                await().atMost(Duration.ofSeconds(10)).until(() -> committedOffset(kafka, "claims") == 2L);
                 var captured = ArgumentCaptor.forClass(BpmnInboundVariables.ProfileStart.class);
-                verify(selected, timeout(25000).times(2)).variables(captured.capture());
+                verify(selected, atLeast(2)).variables(captured.capture());
+                int attempts = captured.getAllValues().size();
                 var first = captured.getAllValues().getFirst().connectionProfileInboundMessage().get("CLAIM_RECEIVED");
                 assertEquals(first.messageId(), captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED").messageId());
                 var message = captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED");
@@ -179,7 +227,7 @@ class InboundIntegrationTest {
                 listeners.restore();
                 awaitListening(api);
                 producer.send(new ProducerRecord<>("claims", "key2", value)).get();
-                verify(selected, timeout(15000).times(3)).variables(captured.capture());
+                verify(selected, timeout(15000).times(attempts + 1)).variables(captured.capture());
                 assertEquals(2L, captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
                         .sourceMetadata().offset());
                 store.activate(1, false);
@@ -197,9 +245,27 @@ class InboundIntegrationTest {
                 listeners.reconcile();
                 awaitListening(api);
                 producer.send(new ProducerRecord<>("claims-next", "new-key", value)).get();
-                verify(selected, timeout(15000).times(4)).variables(captured.capture());
+                verify(selected, timeout(15000).times(attempts + 2)).variables(captured.capture());
                 assertEquals("claims-next", captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
                         .sourceMetadata().topic());
+                await().atMost(Duration.ofSeconds(10)).until(() -> committedOffset(kafka, "claims-next") == 1L);
+                // Explicit discard is a durable operator disposition, not a direct offset commit.
+                available.set(false);
+                producer.send(new ProducerRecord<>("claims-next", "discard", value)).get();
+                var discardKey = new KafkaDeadLetterStore.RecordKey(1, "local", "claim-test", "claims-next", 0, 1);
+                await().atMost(Duration.ofSeconds(15)).until(() ->
+                        failures.state(discardKey).orElse(null) == KafkaDeadLetterStore.State.RETRY_PENDING);
+                assertEquals(1L, committedOffset(kafka, "claims-next"));
+                var toDiscard = failures.page(1, Long.MAX_VALUE, 1).getFirst();
+                failureMvc.perform(post("/api/inbound/profiles/1/failures/" + toDiscard.id() + "/discard")
+                        .contentType("application/json").content("{\"reason\":\"Cancelled source record\"}"))
+                        .andExpect(status().isNoContent());
+                await().atMost(Duration.ofSeconds(20)).until(() -> committedOffset(kafka, "claims-next") == 2L);
+                assertEquals(KafkaDeadLetterStore.State.DISCARDED, failures.state(discardKey).orElseThrow());
+                assertEquals("Cancelled source record", failures.get(1, Long.parseLong(toDiscard.id())).orElseThrow().operatorReason());
+                failureMvc.perform(post("/api/inbound/profiles/1/failures/" + toDiscard.id() + "/discard")
+                        .contentType("application/json").content("{\"reason\":\"Repeated discard\"}"))
+                        .andExpect(status().isConflict());
                 listeners.setActive(1, false);
                 assertEquals("Inactive", api.profiles().getFirst().status());
             } finally {
@@ -207,6 +273,14 @@ class InboundIntegrationTest {
             }
         } finally {
             kafka.destroy();
+        }
+    }
+
+    private long committedOffset(EmbeddedKafkaKraftBroker kafka, String topic) throws Exception {
+        try (var admin = Admin.create(Map.of("bootstrap.servers", kafka.getBrokersAsString()))) {
+            var offsets = admin.listConsumerGroupOffsets("claim-test").partitionsToOffsetAndMetadata().get();
+            var offset = offsets.get(new TopicPartition(topic, 0));
+            return offset == null ? -1 : offset.offset();
         }
     }
 

@@ -7,6 +7,8 @@ import com.yogish.camunda.common.model.MessageVariables;
 import com.yogish.camunda.common.model.WorkflowContext.Origin;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.flowgateway.inbound.ProfileInstances;
+import com.yogish.camunda.flowgateway.error.GatewayException;
+import io.camunda.client.api.response.ProcessInstanceEvent;
 import com.yogish.camunda.flowgateway.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.flowgateway.service.CorrelateMessageCommand;
 import com.yogish.camunda.flowgateway.workflow.WorkflowEngine;
@@ -40,10 +42,16 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
             span.setAttribute("camunda.process.id", processId);
             tagProfile(origin);
             Integer requestedVersion = resolveVersion(version);
-            var command = client.newCreateInstanceCommand().bpmnProcessId(processId);
-            var selected = requestedVersion == null ? command.latestVersion() : command.version(requestedVersion);
             var context = tracing.createWorkflowContext().withOrigin(origin);
-            var instance = selected.variables(variables.apply(context)).send().join();
+            Object payload = variables.apply(context);
+            ProcessInstanceEvent instance;
+            try {
+                var command = client.newCreateInstanceCommand().bpmnProcessId(processId);
+                var selected = requestedVersion == null ? command.latestVersion() : command.version(requestedVersion);
+                instance = selected.variables(payload).send().join();
+            } catch (RuntimeException failure) {
+                throw GatewayException.camunda(failure);
+            }
             long key = instance.getProcessInstanceKey();
             span.setAttribute("camunda.process.instance.key", Long.toString(key));
             span.setAttribute("camunda.process.version", instance.getVersion());
@@ -85,13 +93,18 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
     private MessageReceipt publish(CorrelateMessageCommand command, Object variables) {
         tagProfile(command.origin());
         InboundMessage message = command.incomingMessage();
-        PublishMessageResponse response = client.newPublishMessageCommand()
-                .messageName(message.messageName())
-                .correlationKey(command.correlationKey())
-                .messageId(message.messageId())
-                .timeToLive(command.timeToLive())
-                .variables(variables)
-                .send().join();
+        PublishMessageResponse response;
+        try {
+            response = client.newPublishMessageCommand()
+                    .messageName(message.messageName())
+                    .correlationKey(command.correlationKey())
+                    .messageId(message.messageId())
+                    .timeToLive(command.timeToLive())
+                    .variables(variables)
+                    .send().join();
+        } catch (RuntimeException failure) {
+            throw GatewayException.camunda(failure);
+        }
         return new MessageReceipt(message.messageId(), response.getMessageKey());
     }
 

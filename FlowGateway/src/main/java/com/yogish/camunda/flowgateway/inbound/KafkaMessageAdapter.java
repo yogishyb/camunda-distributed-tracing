@@ -1,17 +1,18 @@
 package com.yogish.camunda.flowgateway.inbound;
 
 import com.yogish.camunda.flowgateway.inbound.InboundEnvelope.KafkaMetadata;
+import com.yogish.camunda.flowgateway.error.FailureCode;
+import com.yogish.camunda.flowgateway.error.GatewayException;
+import com.yogish.camunda.flowgateway.workflow.WorkflowEngine;
 import com.yogish.camunda.flowgateway.inbound.RuntimeProfile.KafkaSource;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Component;
 
 /** Maps Kafka transport metadata into the common runtime envelope. */
-@Slf4j
 @Component
 class KafkaMessageAdapter {
     private final RuntimeDispatcher dispatcher;
@@ -20,14 +21,16 @@ class KafkaMessageAdapter {
         this.dispatcher = dispatcher;
     }
 
-    void start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record) {
-        if (record.value() == null) {
-            log.warn("Skipping Kafka tombstone (null value) for profile {}, topic {}, partition {}, offset {}",
-                    profile.id(), record.topic(), record.partition(), record.offset());
-            return;
-        }
+    WorkflowEngine.StartResult start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record) {
+        if (record.value() == null) throw new GatewayException(FailureCode.NULL_PAYLOAD);
         if (record.value().length > InboundEnvelope.MAX_PAYLOAD_BYTES)
-            throw new IllegalArgumentException("Oversized Kafka payload");
+            throw new GatewayException(FailureCode.PAYLOAD_TOO_LARGE);
+        String payload;
+        try {
+            payload = InboundPayload.decode(record.value());
+        } catch (IllegalArgumentException invalidUtf8) {
+            throw new GatewayException(FailureCode.INVALID_UTF8);
+        }
         Map<String,String> headers = new LinkedHashMap<>();
         record.headers().forEach(h -> {
             if (h.value() != null) {
@@ -43,8 +46,8 @@ class KafkaMessageAdapter {
                 record.key() == null ? null : Base64.getEncoder().encodeToString(record.key()));
         String id = profile.id() + ":" + record.topic() + ":" + record.partition() + ":" + record.offset();
         var message = new InboundEnvelope(id, InboundEnvelope.Source.KAFKA, "text/plain",
-                InboundPayload.decode(record.value()), Map.of(), headers, metadata, Instant.now());
-        dispatcher.start(profile, message);
+                payload, Map.of(), headers, metadata, Instant.now());
+        return dispatcher.start(profile, message);
     }
 
 }

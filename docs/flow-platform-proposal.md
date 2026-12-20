@@ -2,7 +2,7 @@
 
 **Status** — Proposed design | **First implementation** — Flow Gateway only | **Baseline** — [develop at 71c1300](https://github.com/yogishyb/camunda-distributed-tracing/tree/71c13000748f294379b38f1ac297d91410db7fa1)
 
-This document describes a future design. The [current architecture](architecture.md), [payment walkthrough](payment-initiation.md) and [worker contract](worker-contract.md) describe the running project. This proposal introduces no runtime changes.
+This document describes a future design. The [current architecture](architecture.md), [payment walkthrough](payment-initiation.md) and [worker contract](worker-contract.md) describe the running project. The implementation amendment and progress notes below track the runtime changes on the feature branch.
 
 [Platform boundaries](#platform-boundaries) · [Gateway internals](#flow-gateway-internals) · [Deployment](#from-draft-to-running) · [Operations](#runtime-control-and-recovery) · [Flow Studio](#flow-studio) · [Delivery plan](#implementation-and-verification)
 
@@ -141,7 +141,7 @@ The following management URL families are proposed, not existing routes.
 | `/api/monitoring/**` | Flow Control, coordinating read-only history and engine queries |
 | `/api/admin/**` | Flow Manager |
 
-Gateway owns actual message intake, JSON and multipart uploads, direct workflow starts, message starts and callbacks. Kafka and future JMS/SFTP adapters are runtime entry points, not management REST APIs. Preserve existing public URLs during phase one, including the profile-free test paths. Health and metrics endpoints are operational endpoints, not business APIs.
+Gateway owns actual message intake, JSON and multipart uploads, direct workflow starts, message starts and callbacks. It also owns runtime ingestion failure records and their read/resolution APIs. A future `/flow/gateway` workspace will list runtime connections and their per-connection failure details; design-time connection editors do not display live failures. Kafka and future JMS/SFTP adapters are runtime entry points, not management REST APIs. Preserve existing public URLs during phase one, including the profile-free test paths. Health and metrics endpoints are operational endpoints, not business APIs.
 
 Studio's runtime workspace calls Manager for desired state, observed state, pause, resume, drain and retry. Manager authorizes and audits changes; Control writes desired state to the runtime store; Gateway reconciles and reports observed state. A pause request is not proof that the listener has stopped. Manager does not process individual inbound messages.
 
@@ -392,12 +392,14 @@ A Gateway-level start block only governs traffic passing through that Gateway. D
 | Failure | Expected handling |
 |---|---|
 | Invalid profile or missing binding | Reject before dispatch. Surface an actionable configuration error. |
-| Invalid payload | Reject HTTP with a client error. For Kafka, introduce a quarantine policy with durable acknowledgement before advancing the offset. |
-| Temporary engine outage | Use bounded retries and backoff with jitter. Expose retry state and lag. |
-| Timeout after submission | Treat as an unknown outcome. Check durable evidence before replay where possible. |
+| Invalid payload | Reject HTTP with a client error. Kafka null, invalid UTF-8 and oversized payloads are stored as terminal `REJECTED` failures before advancing the offset. |
+| Temporary engine outage | Persist `RETRY_PENDING` in PostgreSQL and retry through Kafka redelivery at a configurable fixed interval (default 5s); do not commit until Camunda accepts or an operator explicitly resolves the failure. Bounded/jittered retry policies and lag metrics remain future improvements. |
+| Timeout after submission | Persist the unknown-outcome flag; keep the offset uncommitted. Automatic redelivery can duplicate a start until durable reconciliation/idempotency is implemented. |
 | Start accepted, history write fails | Record a recoverable error with profile and instance keys. Do not restart the workflow solely to reconstruct history. |
 | Crash after Zeebe acceptance but before offset commit | Expect redelivery. Use stable source IDs, deduplication and idempotent business actions. |
 | Gateway shutdown | Stop intake, drain bounded in-flight work, commit confirmed outcomes and close resources. |
+
+**Kafka failure queue (implemented).** Flyway V4 creates `kafka_dead_letter`, keyed by the profile, cluster alias, consumer group, topic, partition and offset. The row retains the source bytes, headers, classified failure, attempt count and disposition. Kafka itself is the retry mechanism. There is no separate database replay worker. A failed DB read or write prevents acknowledgement. Successfully retried records are marked `RECOVERED`; explicit operator discard marks `DISCARDED` and allows the offset to advance on redelivery. Discard cannot cancel a command already in flight. Operator APIs currently reside in Flow Gateway; authenticated access, payload retention/protection and the separate runtime UI will be implemented later. The failure list/detail API excludes raw payload, key and headers.
 
 **Delivery guarantee.** The starting point is at-least-once Kafka processing. A local deduplication table alone cannot guarantee exactly-once effects across PostgreSQL, Zeebe and external systems. Define replay and reconciliation behavior before enabling non-idempotent actions at scale.
 
@@ -419,7 +421,7 @@ Flow Studio is a future dedicated React and TypeScript application. Until it rea
 | Design | Edit BPMN and DMN, define messages and test versioned JSLT mappings with synthetic data |
 | Connections | Author inbound and destination profiles, choose cluster aliases and bind workflow actions |
 | Deployments | Compare revisions, inspect dependencies, request approval, promote and roll back |
-| Runtime | Inspect desired and observed state, drain, pause, resume and retry eligible connections |
+| Runtime | Future `/flow/gateway`: inspect runtime connections and their failures/reasons; inspect desired and observed state, drain, pause, resume and retry eligible connections |
 | Monitoring | Browse instances and open Operate or Jaeger with relevant filters |
 | Administration | Manage environment access, component registry and secret references |
 
@@ -431,7 +433,7 @@ Studio should label environment, artifact version, deployed revision and approva
 
 ### Flow Gateway only
 
-**Current implementation on `feature/flow-gateway-config`:** independent application namespace; Kafka and HTTP adapters, profile uploads and Camunda command adapter; periodic activation and source reconciliation. `RuntimeProfile` identifies profiles by transport and ID, models source settings, message bindings and direct / message-start / callback actions, and is resolved from existing PostgreSQL stores by `RuntimeProfileResolver`. All profile-based intake uses `InboundEnvelope` and `RuntimeDispatcher`. The dispatcher selects the configured pinned/latest version or message action; `BpmnInboundVariables` translates the common internal envelope into the existing HTTP or Kafka/manual BPMN wire shape. Profile-free manual test endpoints retain their explicit workflow and `@manual` contract through the existing engine port. History resolves the same transport-qualified identity, including inactive profiles. No database schema or published endpoint changes were required; application properties remain separate in FlowConfig. Source changes cause listener replacement and stale-source records are not dispatched under a new profile binding. Durable replay/idempotency policy, failure handling and live end-to-end verification are still open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
+**Current implementation on `feature/flow-gateway-config`:** independent application namespace; Kafka and HTTP adapters, profile uploads and Camunda command adapter; periodic activation and source reconciliation. `RuntimeProfile` identifies profiles by transport and ID, models source settings, message bindings and direct / message-start / callback actions, and is resolved from existing PostgreSQL stores by `RuntimeProfileResolver`. All profile-based intake uses `InboundEnvelope` and `RuntimeDispatcher`. The dispatcher selects the configured pinned/latest version or message action; `BpmnInboundVariables` translates the common internal envelope into the existing HTTP or Kafka/manual BPMN wire shape. Profile-free manual test endpoints retain their explicit workflow and `@manual` contract through the existing engine port. History resolves the same transport-qualified identity, including inactive profiles. The original runtime consolidation preserved existing schemas and routes; Flyway V4 now adds the Kafka failure queue and runtime failure APIs. Application properties remain separate in FlowConfig. Source changes cause listener replacement and stale-source records are not dispatched under a new profile binding. Basic Kafka failure classification, database persistence and explicit resolution are implemented. Durable idempotency, unknown-outcome reconciliation, production metrics and live end-to-end verification remain open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
 
 ```mermaid
 flowchart LR
@@ -448,6 +450,8 @@ flowchart LR
 
 
 **Verification (Java 21):** FlowGateway executable JAR rebuilt successfully; FlowConfig was built and its GitHub-backed config endpoint verified in the preceding change set. The unified runtime refactor ran 59 tests; 53 passed, including Kafka/PostgreSQL intake, retry, source-change reconciliation, same-ID Kafka/HTTP resolution, direct/pinned/latest routing, HTTP message actions, upload compatibility, history and tracing tests. Six existing BPMN contract assertions failed in `PaymentOutputTest` and `WorkflowContractTest`; the identical six failures were reproduced by running these tests in unchanged StarterService. There are no new failing tests. The mismatches concern `workerResult` versus `workerOutputData`, expected prior-output mappings, and the payment workflow's service-task count. Resolve the intended shared BPMN/worker contract before release; do not simply weaken the assertions. A live Camunda payment end-to-end test remains open.
+
+**Failure-handling verification:** the Gateway executable JAR builds and 62 of 68 tests pass; the same six pre-existing BPMN assertions fail. The expanded integration test uses embedded Kafka and PostgreSQL with a simulated Camunda outage, and verifies null-payload rejection, real committed offsets, repeated failure upsert, raw binary metadata retention, recovery and operator discard. Nine additional unit tests exercise DB read/write failures, retry/terminal decisions, replay of terminal rows, process-local confirmed recovery and safe structured HTTP errors.
 
 | Change set | Work | Exit criteria |
 |---|---|---|

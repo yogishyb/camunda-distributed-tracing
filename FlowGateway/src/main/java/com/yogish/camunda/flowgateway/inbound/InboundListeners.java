@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.*;
@@ -18,19 +19,21 @@ import org.springframework.util.backoff.FixedBackOff;
 class InboundListeners {
     private final ProfileStore store;
     private final Clusters clusters;
-    private final KafkaMessageAdapter starter;
-    private final RuntimeProfileResolver resolver;
+    private final KafkaIngestionProcessor processor;
+    private final long retryIntervalMs;
     private record Listener(RuntimeProfile.KafkaSource source, String bootstrap,
                             KafkaMessageListenerContainer<byte[],byte[]> container) {}
     private final Map<Long, Listener> listeners = new ConcurrentHashMap<>();
     private final Set<Long> retrying = ConcurrentHashMap.newKeySet();
     private boolean ready;
 
-    InboundListeners(ProfileStore store, Clusters clusters, KafkaMessageAdapter starter, RuntimeProfileResolver resolver) {
+    InboundListeners(ProfileStore store, Clusters clusters, KafkaIngestionProcessor processor,
+                     @Value("${inbound.retry-interval-ms:5000}") long retryIntervalMs) {
         this.store = store;
         this.clusters = clusters;
-        this.starter = starter;
-        this.resolver = resolver;
+        this.processor = processor;
+        if (retryIntervalMs <= 0) throw new IllegalArgumentException("Retry interval must be positive");
+        this.retryIntervalMs = retryIntervalMs;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -115,11 +118,7 @@ class InboundListeners {
         props.setAckMode(ContainerProperties.AckMode.RECORD);
         props.setMessageListener((MessageListener<byte[],byte[]>) record -> {
             try {
-                RuntimeProfile route = resolver.resolveKafka(p.id());
-                // Never reinterpret a record from a stale connection as belonging to the new source.
-                if (!source.equals(route.source()))
-                    throw new IllegalStateException("Profile source changed; awaiting listener reconciliation");
-                starter.start(route, record);
+                processor.consume(p, source, record);
                 retrying.remove(p.id());
             } catch (RuntimeException failure) {
                 if (retrying.add(p.id())) log.warn("Retrying profile {}, partition {}, offset {} ({})",
@@ -129,7 +128,13 @@ class InboundListeners {
         });
         var container = new KafkaMessageListenerContainer<>(factory, props);
         container.setBeanName("inbound-" + p.id());
-        container.setCommonErrorHandler(new DefaultErrorHandler(new FixedBackOff(5000, FixedBackOff.UNLIMITED_ATTEMPTS)));
+        // The processor returns only after successful dispatch or a durable terminal disposition.
+        // All thrown errors, including a failure to store the dead letter, must keep the offset uncommitted.
+        var errorHandler = new DefaultErrorHandler(new FixedBackOff(retryIntervalMs, FixedBackOff.UNLIMITED_ATTEMPTS));
+        errorHandler.setClassifications(Map.of(), true);
+        errorHandler.setAckAfterHandle(false);
+        errorHandler.setCommitRecovered(false);
+        container.setCommonErrorHandler(errorHandler);
         try {
             container.start();
             listeners.put(p.id(), new Listener(source, bootstrap, container));

@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
 import org.apache.kafka.clients.admin.Admin;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -92,11 +91,5 @@ class InboundApi {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void activate(@PathVariable long id, @RequestBody boolean active) {
         listeners.setActive(id, active);
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    Map<String,String> conflict() {
-        return Map.of("message", "Check the message definition, unique name and topic/group combination.");
     }
 }
