@@ -1,0 +1,119 @@
+package com.yogish.camunda.starterservice.inbound;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.camunda.client.CamundaClient;
+import io.camunda.client.api.response.ProcessInstanceEvent;
+import io.opentelemetry.api.OpenTelemetry;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class InboundIntegrationTest {
+    @Test
+    void sampleStartsWithDynamicMessageMapping() throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (var stream = getClass().getResourceAsStream("/kafka-intake.bpmn")) {
+            var doc = factory.newDocumentBuilder().parse(stream);
+            var event = (Element) doc.getElementsByTagName("startEvent").item(0);
+            var mapping = (Element) event.getElementsByTagName("zeebe:output").item(0);
+            assertEquals("=connectionProfileInboundMessage", mapping.getAttribute("source"));
+            assertEquals("MessagesData", mapping.getAttribute("target"));
+        }
+    }
+
+    @Test
+    void activatedProfileConsumesAndRestoresFromPostgres() throws Exception {
+        var kafka = new EmbeddedKafkaKraftBroker(1, 1, "claims");
+        try (var pg = EmbeddedPostgres.builder().setServerConfig("unix_socket_directories", "").start()) {
+            kafka.afterPropertiesSet();
+            var ds = pg.getPostgresDatabase();
+            var flyway = Flyway.configure().dataSource(ds).load();
+            assertEquals(1, flyway.migrate().migrationsExecuted);
+            assertEquals(0, flyway.migrate().migrationsExecuted);
+            var store = new ProfileStore(new JdbcTemplate(ds));
+            var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
+            var client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
+            var selected = client.newCreateInstanceCommand().bpmnProcessId("kafka-intake").version(3);
+            when(selected.variables(any(KafkaWorkflowStarter.Start.class)).send().join())
+                    .thenThrow(new RuntimeException("Temporary broker failure"))
+                    .thenReturn(mock(ProcessInstanceEvent.class));
+            clearInvocations(selected);
+            var starter = new KafkaWorkflowStarter(client, new WorkflowTracing(OpenTelemetry.noop()));
+            var listeners = new InboundListeners(store, clusters, starter);
+            var api = new InboundApi(store, listeners, clusters);
+            var mvc = MockMvcBuilders.standaloneSetup(api).build();
+            try (var producer = new KafkaProducer<String,String>(
+                    Map.of("bootstrap.servers",kafka.getBrokersAsString()),new StringSerializer(),new StringSerializer())) {
+                mvc.perform(post("/api/inbound/messages").contentType("application/json").content("""
+                        {"name":"CLAIM_RECEIVED","version":1,"sample":{"claimId":"C001"}}
+                        """)).andExpect(status().isCreated());
+                assertTrue(api.metadata("local").topics().contains("claims"));
+                mvc.perform(post("/api/inbound/profiles").contentType("application/json").content("""
+                        {"name":"Claims","cluster":"local","topic":"claims","groupId":"claim-test",
+                         "messageId":1,"workflow":"kafka-intake","workflowVersion":3}
+                        """)).andExpect(status().isCreated());
+                assertEquals("Inactive", api.profiles().getFirst().status());
+                mvc.perform(put("/api/inbound/profiles/1/active").contentType("application/json")
+                        .content("true")).andExpect(status().isNoContent());
+                awaitListening(api);
+                String value = "{\"claimId\":\"C001\"}";
+                var record = new ProducerRecord<>("claims", "key", value);
+                record.headers().add("tenantId", "ACME".getBytes(StandardCharsets.UTF_8));
+                producer.send(record).get();
+                var captured = ArgumentCaptor.forClass(KafkaWorkflowStarter.Start.class);
+                verify(selected, timeout(25000).times(2)).variables(captured.capture());
+                var first = captured.getAllValues().getFirst().connectionProfileInboundMessage().get("CLAIM_RECEIVED");
+                assertEquals(first.messageId(), captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED").messageId());
+                var message = captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED");
+                assertEquals(value, message.payload());
+                assertEquals("ACME", message.headers().get("tenantId"));
+                assertEquals("Claims", message.connectionProfileName());
+                assertEquals("claims", message.sourceMetadata().topic());
+                assertTrue(new ObjectMapper().findAndRegisterModules().valueToTree(captured.getValue())
+                        .at("/connectionProfileInboundMessage/CLAIM_RECEIVED/payload").isTextual());
+                listeners.close();
+                listeners.restore();
+                awaitListening(api);
+                producer.send(new ProducerRecord<>("claims", "key2", value)).get();
+                verify(selected, timeout(15000).times(3)).variables(captured.capture());
+                assertEquals(1L, captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
+                        .sourceMetadata().offset());
+                listeners.setActive(1,false);
+                assertFalse(store.get(1).active());
+                assertEquals("Inactive", api.profiles().getFirst().status());
+            } finally {
+                listeners.close();
+            }
+        } finally {
+            kafka.destroy();
+        }
+    }
+
+    private void awaitListening(InboundApi api) throws InterruptedException {
+        long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (System.nanoTime() < end) {
+            if ("Listening".equals(api.profiles().getFirst().status())) return;
+            Thread.sleep(100);
+        }
+        fail("No partition assigned");
+    }
+}

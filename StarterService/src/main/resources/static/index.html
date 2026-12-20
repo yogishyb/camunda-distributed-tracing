@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inbound · Workflow console</title>
+<link rel="stylesheet" href="console.css">
+<header><div class="wrap bar"><b><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#67e8cf"/><path d="M7 8h4q4 0 4 5v4q0 5 4 5h4M7 22h4q4 0 4-5v-4q0-5 4-5h4" fill="none" stroke="#112a36" stroke-width="3"/></svg>Workflow console</b><a href="http://localhost:8085" target="_blank" rel="noopener">Kafbat UI ↗</a></div></header>
+<main class="wrap">
+<nav><a href="#profiles">Connection profiles</a><a href="#messages">Message definitions</a></nav>
+<div class="bar title"><div><h1 id="title"></h1><p id="subtitle"></p></div><button id="create"></button></div>
+<section id="metrics"></section>
+<div class="bar tools"><input id="search" type="search" placeholder="Search" aria-label="Search"><button class="secondary" id="refresh">↻ Refresh</button></div>
+<div role="status" id="notice"></div>
+<section id="list" aria-live="polite"></section>
+</main>
+<dialog id="modal"><div class="bar"><h2 id="heading"></h2><button class="secondary" id="close" aria-label="Close">×</button></div>
+<form id="messageForm">
+<div class="row"><label>Message name<input name="name" required pattern="[A-Za-z_][A-Za-z0-9_]{0,99}" placeholder="CLAIM_RECEIVED" title="Use letters, numbers and underscores. Start with a letter or underscore."></label>
+<label>Version<input type="number" min="1" max="2147483647" required name="version" value="1"></label></div>
+<label>Description<input name="description" maxlength="500" placeholder="What does this message represent?"></label>
+<label>Sample JSON<textarea name="sample" rows="7" required placeholder='{"claimId":"C001"}'></textarea></label>
+<p>Use test data only. The sample documents the payload and is not sent to Zeebe.</p>
+<button>Save definition</button></form>
+<form id="profileForm">
+<label>Profile name<input name="name" required maxlength="100" placeholder="Claims intake"></label>
+<label>Kafka cluster<select name="cluster" id="cluster" required></select></label>
+<div class="row"><label>Topic<select name="topic" required id="topic"></select></label>
+<label>Consumer group<input name="groupId" required maxlength="200" list="groups" placeholder="Select or enter a group"></label></div>
+<datalist id="groups"></datalist><p id="discovery"></p>
+<label>Message definition<select name="messageId" id="definition" required></select></label>
+<div class="row"><label>BPMN process ID<input name="workflow" maxlength="200" required placeholder="kafka-intake"></label>
+<label>Workflow version<input type="number" min="1" max="2147483647" name="workflowVersion" placeholder="Latest"></label></div>
+<p>Saved inactive. A new group starts from the earliest retained record.</p>
+<button>Save profile</button></form>
+<pre id="detail" hidden></pre><p role="alert" id="error"></p>
+</dialog>
+<script src="console.js"></script>
+</html>

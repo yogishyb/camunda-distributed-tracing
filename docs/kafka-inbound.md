@@ -1,0 +1,80 @@
+# Kafka inbound connection profiles
+
+A profile links a Kafka topic and consumer group to one versioned message definition and a manually deployed Camunda process ID. Profiles start new process instances. Use a **none start event**. The message name is a JSON key, independent of Zeebe message subscriptions.
+
+## First run
+
+1. From the repository root run `docker compose -f Infrastructure/docker-compose.yml up -d`. Wait for Kafka, PostgreSQL and Camunda to be ready. For a UI-only session use `docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat` and leave profiles inactive.
+2. Deploy [kafka-intake.bpmn](../processes/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
+3. Run `./gradlew :StarterService:bootRun` with Java 21. The default local profile connects to PostgreSQL on port 5433. Flyway applies [V1](../StarterService/src/main/resources/db/migration/V1__inbound_profiles.sql) before profiles are restored. PostgreSQL is now required for StarterService.
+4. In [Kafbat](http://localhost:8085) create topic `claims` with one partition and replication factor 1. Kafbat handles administration and publishing.
+5. Open [Workflow console](http://127.0.0.1:8080/start-service/). Choose **Message definitions → New definition**. Name it `CLAIM_RECEIVED`, version 1, and enter `{"claimId":"C001"}` as the sample. Samples are documentation, not validators. Use synthetic data.
+6. In **Connection profiles → New profile** choose the following values. Save and activate. Wait for **Listening**.
+
+| Field | Example |
+|---|---|
+| Profile name | Claims intake |
+| Kafka cluster | local |
+| Topic | claims |
+| Consumer group | claims-intake-v1 |
+| Message definition | CLAIM_RECEIVED v1 |
+| BPMN process ID | kafka-intake |
+| Workflow version | Leave empty for latest, or enter a deployed positive version |
+
+7. Publish `{"claimId":"C001"}` as UTF-8 text to claims in Kafbat. Optionally add a tenantId header containing ACME. In Operate, find the completed kafka-intake instance and inspect `MessagesData.CLAIM_RECEIVED.payload`. Deactivate the profile to stop consumption. A record already in flight may finish.
+
+## Message contract
+
+Example Zeebe start variables, with an illustrative trace and offset:
+
+```json
+{
+  "workflowContext": {
+    "traceContext": {
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "tracestate": null
+    }
+  },
+  "connectionProfileInboundMessage": {
+    "CLAIM_RECEIVED": {
+      "messageId": "1:claims:0:12",
+      "connectionProfileName": "Claims intake",
+      "messageVersion": 1,
+      "sourceType": "KAFKA",
+      "payload": "{\"claimId\":\"C001\"}",
+      "headers": {"tenantId":"ACME"},
+      "sourceMetadata": {
+        "cluster":"local", "topic":"claims", "partition":0, "offset":12, "keyBase64":null
+      },
+      "receivedAt": "2026-12-20T05:00:00Z"
+    }
+  }
+}
+```
+
+In Modeler configure these start outputs. The first assignment copies the entire dynamically keyed inbound object. A directly started instance may also retain the input variable at root scope.
+
+| Source | Target |
+|---|---|
+| `=connectionProfileInboundMessage` | `MessagesData` |
+| `=workflowContext` | `workflowContext` |
+| `={}` | `workerOutputData` |
+| `={}` | `decisions` |
+
+The case of `MessagesData` matters. The transformer exposes this name and the existing HTTP `messageData` name. For Kafka, a JSLT example is `from-json(.MessagesData.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. Existing HTTP workflows use a different start envelope. Do not point a Kafka profile at an unchanged HTTP model.
+
+For a future **sequential intermediate catch** carrying this same envelope, use `=context merge([MessagesData, connectionProfileInboundMessage])` targeting `MessagesData`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MessagesData.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
+
+## Runtime and operations
+
+- The database stores the message name and version by reference. The Kafka listener reloads the active route for each record. Activation starts a Spring Kafka listener immediately. On restart, the service restores active profiles. Run one StarterService replica for this version. Coordinate multi-replica lifecycle separately.
+- Cluster bootstrap addresses come from the server-side `inbound.clusters` map. The local broker is preconfigured. Override with `PROFILE_KAFKA_BOOTSTRAP` or register more plaintext clusters in application-local.yml and restart. Use `localhost:9092` from the host and `kafka:29092` inside Compose. Kafka Admin lists topics and suggests groups. A new group ID can be entered manually.
+- One profile per cluster/topic/group. New groups start at the earliest retained record. Existing groups resume committed offsets. Different groups consume independent copies. Use a dedicated group per route.
+- **Waiting** means no partition is assigned yet. **Retrying** indicates a failed delivery. **Stopped** means an enabled listener failed to start or stopped. Check the topic, group, database and deployed process version. Deactivate and reactivate to restart a stopped listener.
+- Delivery is at least once. A failed start retries every five seconds and blocks progress on that listener. A crash after Zeebe accepts a start but before offset commit can produce duplicates. The profile ID, topic, partition and offset form a stable delivery ID for retries. Add durable deduplication before non-idempotent processing.
+- A payload must be UTF-8 up to 256 KiB. Tombstones, malformed UTF-8 and oversized values block the listener until addressed. The last non-null header of a given name wins. Binary headers carry a base64: prefix. Do not send secrets in headers. Trace headers propagate the upstream trace.
+- Local development only. The console has no authentication. Keep loopback bindings. Override credentials with PROFILE_DB_USER, PROFILE_DB_PASSWORD and PROFILE_DB_URL as appropriate. The bundled database initializes the profiles user. Docker volumes retain Kafka and PostgreSQL data.
+
+## Verification
+
+Run `./gradlew clean test` as a non-root user. InboundIntegrationTest runs Flyway twice, uses a real embedded PostgreSQL database and KRaft broker, injects a Zeebe start failure, checks retry and offset resumption, and exercises deactivation. The Zeebe client is mocked. Run the first-run exercise for broker-to-engine verification.

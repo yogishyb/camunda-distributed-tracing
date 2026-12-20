@@ -2,6 +2,10 @@
 
 A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
 
+## Kafka inbound profiles
+
+[Create message definitions, activate Kafka listeners and start a workflow](docs/kafka-inbound.md). Start the Compose infrastructure before StarterService. Its local profile now needs PostgreSQL on port 5433 and migrates it with Flyway. Open the [workflow console](http://127.0.0.1:8080/start-service/) and [Kafbat](http://localhost:8085). The [Kafka sample](processes/kafka-intake.bpmn) maps the profile-named message to `MessagesData`.
+
 ## Design discussion
 
 - [Architecture, design rationale, trade-offs and implementation plan](design-discussion/README.md) — Mermaid diagrams on GitHub.
@@ -15,7 +19,7 @@ See the [four-root variable contract](design-discussion/contract.md) and [reques
 
 [Workflow JSON structure and mapping examples](docs/Camunda_Workflow_JSON_Structure.md)
 
-All starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `messageData.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
+HTTP starts send `ingestionMessage` and `workflowContext` to Zeebe. Set the start event output source to `=ingestionMessage` and its target to `messageData.paymentReceived` or your own named slot. See the [ingestion contract](design-discussion/contract.md#ingestion-and-event-mappings) before deploying. The HTTP field remains `incomingMessage`.
 
 Omit `messageName` from JSON and file uploads. Configure the internal names under `ingestion` in [application-local.yml](StarterService/src/main/resources/application-local.yml). Direct starts use the workflow ID to assign message metadata. The BPMN start event chooses the storage key independently. The message start uses `POST /start-service/messages/start`. Replace the old generic callback URL with `POST /start-service/messages/approval` or `POST /start-service/messages/settlement`. Send the correlation key and incoming message as shown in the [request examples](examples/payment-processor/requests/README.md).
 
@@ -240,7 +244,7 @@ The standalone `WebhookTracingDemo` remains available for experimenting with man
 1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
 2. Model a real BPMN use case and deploy it through `StarterService`.
 3. Extend the three-worker example to five workers.
-4. Add Kafka ingestion and trace links for external callbacks.
+4. Add Kafka callback correlation and trace links for external callbacks.
 5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
 
 

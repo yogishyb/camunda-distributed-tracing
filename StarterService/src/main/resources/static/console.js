@@ -1,0 +1,128 @@
+'use strict';
+const el = id => document.getElementById(id);
+const modal = el('modal');
+let profiles = [], messages = [], clusters = {}, busy = false;
+const isProfiles = () => location.hash !== '#messages';
+const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
+async function api(path, method = 'GET', data) {
+  const response = await fetch('api/inbound/' + path, {
+    method, headers: {'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw Error(error.message || (response.status === 503 ? 'Kafka unavailable. Check the broker.' :
+      'Request failed (' + response.status + '). Check the fields and service logs.'));
+  }
+  if (method === 'GET') return response.json();
+}
+
+function render() {
+  const mode = isProfiles();
+  document.querySelectorAll('nav a').forEach((link,i) => link.classList.toggle('selected', mode === (i === 0)));
+  el('title').textContent = mode ? 'Connection profiles' : 'Message definitions';
+  el('subtitle').textContent = mode ? 'Route incoming Kafka records to Camunda workflows.' :
+    'Define the message names and samples used by your profiles.';
+  el('create').textContent = mode ? '+ New profile' : '+ New definition';
+  const query = el('search').value.toLowerCase();
+  const rows = (mode ? profiles : messages).filter(row => JSON.stringify(row).toLowerCase().includes(query));
+  el('metrics').innerHTML = [['Profiles',profiles.length],['Listening',profiles.filter(x => x.status === 'Listening').length],
+    ['Message definitions',messages.length]].map(([key,value]) => '<div>'+key+'<strong>'+value+'</strong></div>').join('');
+  if (!rows.length) {
+    const first = mode && !messages.length;
+    el('list').innerHTML = query ? '<div class="empty">No matches. Try another search.</div>' :
+      '<div class="empty"><b>'+(first ? 'Start with a message definition' : mode ? 'Connect your first topic' : 'No definitions yet')+
+      '</b><p>'+(first ? 'Give the inbound payload a name before creating a profile.' : mode ? 'Select a topic, message and deployed process.' : 'Add a message name, version and a sample payload.')+
+      '</p><button id="first">'+(mode && !first ? 'Create profile':'Create definition')+'</button></div>';
+    if (!query) el('first').onclick = () => openForm(mode && !first);
+    return;
+  }
+  const headings = mode ? ['Profile','Topic / group','Message / workflow','Status',''] : ['Message','Version','Description',''];
+  const body = rows.map(row => {
+    if (!mode) return '<tr><td><b>'+esc(row.name)+'</b></td><td>v'+row.version+'</td><td>'+esc(row.description)+'</td><td><button class="secondary" data-view="'+row.id+'">View sample</button></td></tr>';
+    const p = row.profile;
+    return '<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.cluster)+'</small></td><td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
+      '</small></td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest')+
+      '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
+      (p.active?'Deactivate':'Activate')+'</button></td></tr>';
+  }).join('');
+  el('list').innerHTML = '<table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    [profiles,messages,clusters] = await Promise.all(['profiles','messages','clusters'].map(x=>api(x)));
+    el('notice').textContent = '';
+    render();
+  } catch (e) { el('notice').textContent = e.message; }
+  finally { busy = false; }
+}
+function options(id, values) {
+  el(id).replaceChildren(...values.map(([v,t])=>new Option(t,v)));
+}
+let sequence = 0;
+async function discover() {
+  const current = ++sequence;
+  el('discovery').textContent = 'Loading Kafka metadata…';
+  options('topic',[]); options('groups',[]);
+  try {
+    const data = await api('metadata?cluster='+encodeURIComponent(el('cluster').value));
+    if (current !== sequence) return;
+    options('topic',data.topics.map(t=>[t,t]));
+    options('groups',data.groups.map(t=>[t,t]));
+    el('discovery').textContent = data.topics.length ? 'Use a distinct group for each independent workflow.' : 'Create a topic in Kafbat, then reload.';
+  } catch(e) { if(current === sequence) el('discovery').textContent=e.message; }
+}
+function openForm(profile, sample) {
+  el('error').textContent = '';
+  el('detail').hidden = !sample;
+  el('messageForm').hidden = profile || !!sample;
+  el('profileForm').hidden = !profile;
+  el('heading').textContent = sample ? sample.name+' · v'+sample.version : profile ? 'New connection profile' : 'New message definition';
+  if (sample) el('detail').textContent = JSON.stringify(JSON.parse(sample.sample),null,2);
+  else if (profile) {
+    el('profileForm').reset();
+    options('cluster',Object.entries(clusters).map(([k,v])=>[k,k+' · '+v]));
+    options('definition',messages.map(m=>[m.id,m.name+' · v'+m.version]));
+    discover();
+  } else el('messageForm').reset();
+  modal.showModal();
+}
+el('list').onclick = async e => {
+  const b = e.target;
+  if (b.dataset.view) openForm(false,messages.find(m=>m.id===Number(b.dataset.view)));
+  if (!b.dataset.toggle) return;
+  const p = profiles.find(x=>x.profile.id===Number(b.dataset.toggle)).profile;
+  b.disabled = true;
+  try { await api('profiles/'+p.id+'/active','PUT',!p.active); await refresh(); }
+  catch (error) { el('notice').textContent = error.message; b.disabled = false; }
+};
+for (const form of document.forms) form.onsubmit = async e => {
+  e.preventDefault();
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form));
+    if (form.id === 'messageForm') {
+      data.version = Number(data.version);
+      data.sample = JSON.parse(data.sample);
+      await api('messages','POST',data);
+    } else {
+      data.messageId = Number(data.messageId);
+      data.workflowVersion = Number(data.workflowVersion) || null;
+      await api('profiles','POST',data);
+    }
+    modal.close(); el('search').value=''; await refresh();
+  } catch (error) { el('error').textContent = error instanceof SyntaxError ? 'Enter a valid JSON sample.' : error.message; }
+  finally { button.disabled = false; }
+};
+el('create').onclick = () => openForm(isProfiles() && messages.length>0);
+el('close').onclick = () => modal.close();
+el('cluster').onchange = discover;
+el('refresh').onclick = refresh;
+el('search').oninput = render;
+window.onhashchange = () => { el('search').value = ''; render(); };
+refresh();
+setInterval(()=>{ if(!modal.open && !document.hidden) refresh(); },5000);

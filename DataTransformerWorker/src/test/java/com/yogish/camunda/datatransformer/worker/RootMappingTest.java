@@ -58,8 +58,9 @@ class RootMappingTest {
     }
 
     @Test
-    void exposesOnlyFourNamespaces() throws Exception {
+    void exposesOnlyWorkflowNamespaces() throws Exception {
         var root = (ObjectNode) json.readTree(fixture("enrichment-input.json"));
+        root.putObject("MessagesData").putObject("KAFKA_MESSAGE").put("payload", "test");
         var expected = root.deepCopy();
         root.put("secret", "unrelated").putObject("workerConfig").put("payload", "ignored");
         execute(root, headers("."));
