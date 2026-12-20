@@ -61,6 +61,69 @@ Start with the [payment initiation walkthrough](docs/payment-initiation.md). It 
 > [!WARNING]
 > The mail worker calls SMTP even though it returns `SIMULATED`. Replace the sample recipient with a test address and use a local mail sink. The local console and cluster are for trusted development environments. Use synthetic data because payloads can appear in logs and Operate.
 
+## Why workers return `workerResult`
+
+A worker completes one job at a time. The process needs to retain results from several jobs. Using the same variable name for both can hide earlier results. This is **variable shadowing**.
+
+### How a previous result can disappear
+
+Suppose a process already has a transformation result and a validation job finishes next. This example reverses the usual payment task order to show that the problem can affect any key.
+
+```json
+{
+  "workerOutputData": {
+    "transformationResult": { "id": "PAY-000001" }
+  }
+}
+```
+
+If the worker returns a new one-entry object also called `workerOutputData`, the task-local variable hides the process variable of the same name while Zeebe evaluates the output mapping.
+
+| FEEL source | Process target |
+|---|---|
+| `=workerOutputData.validationResult` | `workerOutputData.validationResult` |
+
+The source now reads from the one-entry object. If the engine builds a fresh parent object from this mapping, the process can lose `transformationResult`. The resulting state looks like this.
+
+```json
+{
+  "workerOutputData": {
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
+```
+
+### How the payment workflow preserves both results
+
+The shared handler reads the task header `workerOutputKeyName`. With the value `validationResult`, it completes the job with this task-local response.
+
+```json
+{
+  "workerResult": {
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
+```
+
+In Modeler, open **Validate → Outputs**. The [payment BPMN](examples/payment-initiatioon-flow/PAYMENT_INITIATION_PROCCESSOR_WORKFLOW.bpmn) reads from the separate response and targets the named property in process state.
+
+| FEEL source | Process target |
+|---|---|
+| `=workerResult.validationResult` | `workerOutputData.validationResult` |
+
+The intended process state contains both entries.
+
+```json
+{
+  "workerOutputData": {
+    "transformationResult": { "id": "PAY-000001" },
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
+```
+
+**Verify in Operate** after each task completes. Separate names prevent shadowing. Whether a nested target retains sibling entries also depends on the engine's output mapping mode. In the actual payment flow, check that `validationResult` survives transformation and that both entries survive notification. See the [complete mapping table](docs/payment-initiation.md#4-verify-the-result).
+
 ## Developer guide
 
 | I want to… | Start here |
