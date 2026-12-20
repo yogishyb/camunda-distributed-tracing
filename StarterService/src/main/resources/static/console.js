@@ -8,14 +8,14 @@ const currentProfiles = () => isHttp() ? http : kafka;
 const isProfiles = () => location.hash !== '#messages';
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
-function jaegerSearch(name, instance) {
+function jaegerSearch(name, instance, service = 'starter-service') {
   const tags = {'inbound.profile': name};
   const startTime = instance && Date.parse(instance.startedAt);
   if (instance) tags['camunda.process.instance.key'] = instance.key;
   const end = (startTime ? startTime + 1800000 : Date.now()) * 1000; // Jaeger search timestamps are in microseconds.
   const url = new URL('http://localhost:16686/search');
   url.search = new URLSearchParams({
-    service: 'starter-service', tags: JSON.stringify(tags),
+    service, tags: JSON.stringify(tags),
     lookback: '1h', limit: '20', start: String(end - 3600000000), end: String(end)
   });
   return url.href;
@@ -225,7 +225,6 @@ function instanceRow(profile, item) {
   function link(title, href) {
     const a = document.createElement('a');
     a.textContent = title + ' ↗';
-    if (title === 'Filter by key') a.title = 'Jaeger search by profile and instance key';
     a.className = 'jaeger';
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -233,11 +232,8 @@ function instanceRow(profile, item) {
     links.append(a);
   }
   link('Operate', 'http://localhost:8088/operate/processes/' + encodeURIComponent(item.key));
-  link('Jaeger', item.traceId ? 'http://localhost:16686/trace/' + encodeURIComponent(item.traceId)
-      : jaegerSearch(profile.name, item));
-  if (item.traceId && profile.mode !== 'MESSAGE_START') {
-    link('Filter by key', jaegerSearch(profile.name, item));
-  }
+  const service = profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'starter-service';
+  link('Jaeger', jaegerSearch(profile.name, item, service));
   return tr;
 }
 

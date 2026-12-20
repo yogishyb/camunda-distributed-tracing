@@ -16,21 +16,14 @@ class InstanceHistoryTest {
     private final ObjectMapper json = new ObjectMapper();
     private final Origin origin = new Origin("KAFKA", 1, "claims");
     private final String key = "9007199254740993";
-    private final String trace = "4bf92f3577b34da6a3ce929d0e0e4736";
-
     @Test
-    void checksProfileIdentityAndCanRecoverOlderKafkaStarts() throws Exception {
-        var legacy = json.readTree("""
-                {"CLAIM":{"sourceType":"KAFKA","connectionProfileName":"claims","messageId":"1:topic:0:9"}}
-                """);
-        assertTrue(InstanceHistory.belongsTo(origin, json.createObjectNode(), legacy));
-        var context = json.readTree("""
-                {"inboundProfile":{"transport":"HTTP","id":1,"name":"claims"}}
-                """);
-        assertFalse(InstanceHistory.belongsTo(origin, context, legacy));
-        assertTrue(InstanceHistory.belongsTo(new Origin("HTTP", 1, "claims"), context, null));
-        assertFalse(InstanceHistory.belongsTo(new Origin("KAFKA", 11, "claims"), json.createObjectNode(), legacy));
-        assertNull(InstanceHistory.traceId(context));
+    void historyFailureDoesNotRetryAnAcceptedWorkflow() {
+        var db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(db.update(anyString(), eq("KAFKA"), eq(1L), eq(123L)))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("offline"));
+        var store = new ProfileInstances(db);
+        assertDoesNotThrow(() -> store.record(origin, 123L));
+        verify(db).update(anyString(), eq("KAFKA"), eq(1L), eq(123L));
     }
 
     @Test
@@ -39,12 +32,7 @@ class InstanceHistoryTest {
         var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();
         server.createContext("/", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            var context = Map.of("inboundProfile", origin, "traceContext",
-                    Map.of("traceparent", "00-" + trace + "-00f067aa0ba902b7-01"));
-            Object item = exchange.getRequestURI().getPath().endsWith("variables/search")
-                    ? Map.of("variableKey","123","scopeKey",key,"processInstanceKey",key,
-                        "name","workflowContext","value",json.writeValueAsString(context))
-                    : Map.of("processInstanceKey",key,"processDefinitionId","claim-process",
+            Object item = Map.of("processInstanceKey",key,"processDefinitionId","claim-process",
                         "processDefinitionVersion",3,"state","ACTIVE","hasIncident",true,
                         "startDate","2026-12-20T10:00:00.000Z");
             var data = json.writeValueAsBytes(Map.of("items",List.of(item),"page", Map.of("totalItems",1)));
@@ -56,18 +44,22 @@ class InstanceHistoryTest {
         server.start();
         try (var client = CamundaClient.newClientBuilder().restAddress(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort())).build()) {
-            var api = new InstanceHistory(client, mock(ProfileStore.class), mock(HttpProfiles.class), json);
-            var page = api.search(origin, "claim-process", "abc");
+            var store = mock(ProfileInstances.class);
+            when(store.page(origin, 42, 26)).thenReturn(List.of(new ProfileInstances.Entry(30, Long.parseLong(key))));
+            var api = new InstanceHistory(client, mock(ProfileStore.class), mock(HttpProfiles.class), store);
+            var page = api.search(origin, false, "42");
             assertEquals(key, page.instances().getFirst().key());
-            assertEquals(trace, page.instances().getFirst().traceId());
+            assertEquals(1, requests.size());
             assertTrue(page.instances().getFirst().incident());
             assertNull(page.next());
-            assertEquals("abc", json.readTree(requests.getFirst()).at("/page/after").asText());
-            assertTrue(requests.getFirst().contains("claim-process"));
             assertTrue(requests.getLast().contains(key));
             var result = json.findAndRegisterModules().valueToTree(page);
             assertTrue(result.at("/instances/0/key").isTextual());
             assertFalse(result.at("/instances/0").has("workflowContext"));
+            assertFalse(result.at("/instances/0").has("traceId"));
+            api.search(new Origin("HTTP", 12, "test"), true, null);
+            assertTrue(requests.getLast().contains("startHttpProfileId"));
+            assertEquals(2, requests.size());
         } finally {
             server.stop(0);
         }

@@ -65,6 +65,10 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         }
         Span span = tracing.startSpan("camunda.job." + jobType, SpanKind.CONSUMER,
                 tracing.extractWorkflowContext(variables == null ? null : variables.workflowContext()));
+        if (variables != null && variables.workflowContext() != null
+                && variables.workflowContext().inboundProfile() != null) {
+            span.setAttribute("inbound.profile", variables.workflowContext().inboundProfile().name());
+        }
         span.setAttribute("camunda.job.type", jobType);
         span.setAttribute("camunda.job.key", Long.toString(job.getKey()));
         span.setAttribute("camunda.process.instance.key", Long.toString(job.getProcessInstanceKey()));

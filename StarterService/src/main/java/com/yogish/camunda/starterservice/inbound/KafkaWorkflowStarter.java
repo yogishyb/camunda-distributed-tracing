@@ -24,8 +24,10 @@ class KafkaWorkflowStarter {
 
     private final CamundaClient client;
     private final WorkflowTracing tracing;
+    private final ProfileInstances history;
 
-    KafkaWorkflowStarter(CamundaClient client, WorkflowTracing tracing) {
+    KafkaWorkflowStarter(CamundaClient client, WorkflowTracing tracing, ProfileInstances history) {
+        this.history = history;
         this.client = client;
         this.tracing = tracing;
     }
@@ -90,6 +92,7 @@ class KafkaWorkflowStarter {
                 var instance = selected.variables(input).send().join();
                 String key = Long.toString(instance.getProcessInstanceKey());
                 span.setAttribute("camunda.process.instance.key", key);
+                history.record(input.workflowContext().inboundProfile(), instance.getProcessInstanceKey());
                 return key;
             });
         } catch (RuntimeException error) {

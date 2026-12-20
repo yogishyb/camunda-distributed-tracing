@@ -96,6 +96,7 @@ class WorkflowContractTest {
             String source = model.equals("payment-events") ? "=connectionProfileInboundMessage"
                     : "=if get value(connectionProfileInboundMessage, \"@manual\") != null then { " + slot
                     + ": get value(connectionProfileInboundMessage, \"@manual\") } else connectionProfileInboundMessage";
+            if (model.equals("payment-events")) expected.put("startHttpProfileId", "=workflowContext.inboundProfile.id");
             expected.put("MESSAGES_DATA", source);
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
