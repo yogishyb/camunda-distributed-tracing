@@ -9,9 +9,11 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 class KafkaWorkflowStarter {
     record Metadata(String cluster, String topic, int partition, long offset, String keyBase64) {}
@@ -37,8 +39,13 @@ class KafkaWorkflowStarter {
     }
 
     void start(Profile profile, ConsumerRecord<byte[],byte[]> record) {
-        if (record.value() == null || record.value().length > 262144)
-            throw new IllegalArgumentException("Missing or oversized Kafka payload");
+        if (record.value() == null) {
+            log.warn("Skipping Kafka tombstone (null value) for profile {}, topic {}, partition {}, offset {}",
+                    profile.id(), record.topic(), record.partition(), record.offset());
+            return;
+        }
+        if (record.value().length > 262144)
+            throw new IllegalArgumentException("Oversized Kafka payload");
         Map<String,String> headers = new LinkedHashMap<>();
         record.headers().forEach(h -> {
             if (h.value() != null) {
@@ -63,6 +70,7 @@ class KafkaWorkflowStarter {
                         : command.version(profile.workflowVersion());
                 var input = new Start(Map.of(profile.message(), message), tracing.createWorkflowContext());
                 var instance = selected.variables(input).send().join();
+                log.info("instance created [{}] \n for payload :\n {}",instance.getProcessInstanceKey(),message.payload);
                 span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));
             });
         } catch (RuntimeException error) {

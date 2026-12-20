@@ -148,6 +148,7 @@ docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-o
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
 
+- Kafka UI — http://localhost:8085
 
 Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
 
@@ -165,6 +166,11 @@ Use these when running Java applications or diagnostic commands directly on your
 | OTel Collector | `localhost:4317` | OTLP/gRPC |
 | OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
 | OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+
+
+- Kafka — localhost:9092
+- Jaeger — http://localhost:16686
+
 
 ### 3. Service-to-service endpoints (internal Docker network)
 

@@ -9,8 +9,10 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -111,6 +114,16 @@ class InboundIntegrationTest {
                 mvc.perform(put("/api/inbound/profiles/1/active").contentType("application/json")
                         .content("true")).andExpect(status().isNoContent());
                 awaitListening(api);
+                producer.send(new ProducerRecord<String,String>("claims", "deleted", null)).get();
+                try (var admin = Admin.create(Map.of("bootstrap.servers", kafka.getBrokersAsString()))) {
+                    var partition = new TopicPartition("claims", 0);
+                    await().atMost(Duration.ofSeconds(15)).until(() -> {
+                        var offsets = admin.listConsumerGroupOffsets("claim-test").partitionsToOffsetAndMetadata().get();
+                        return offsets.containsKey(partition) && offsets.get(partition).offset() == 1L;
+                    });
+                }
+                verify(selected, never()).variables(any(KafkaWorkflowStarter.Start.class));
+                assertEquals("Listening", api.profiles().getFirst().status());
                 String value = "{\"claimId\":\"C001\"}";
                 var record = new ProducerRecord<>("claims", "key", value);
                 record.headers().add("tenantId", "ACME".getBytes(StandardCharsets.UTF_8));
@@ -131,7 +144,7 @@ class InboundIntegrationTest {
                 awaitListening(api);
                 producer.send(new ProducerRecord<>("claims", "key2", value)).get();
                 verify(selected, timeout(15000).times(3)).variables(captured.capture());
-                assertEquals(1L, captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
+                assertEquals(2L, captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
                         .sourceMetadata().offset());
                 listeners.setActive(1,false);
                 assertFalse(store.get(1).active());
