@@ -104,7 +104,9 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
 
             O result = doWork(workerConfig, context);
+            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
             output = new WorkerResult<>(Map.of(name, result));
+            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
