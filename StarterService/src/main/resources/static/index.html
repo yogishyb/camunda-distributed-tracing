@@ -45,5 +45,17 @@
 <tbody id="instances"></tbody></table></div>
 <div class="bar historyFooter"><p id="historyInfo" role="status"></p><button class="secondary" id="more" hidden>Load older</button></div>
 </dialog>
+<dialog id="upload" aria-labelledby="uploadTitle">
+<div class="bar"><h2 id="uploadTitle">Send payload</h2><button class="secondary" id="dismissUpload" aria-label="Close">×</button></div>
+<p id="uploadRoute"></p>
+<form id="uploadForm">
+<label>Input<select id="uploadMode"><option value="text">Paste text</option><option value="file">Upload file</option></select></label>
+<label id="pasteLabel">Payload<textarea rows="8" id="paste" placeholder='{"claimId":"C001","tenantId":"ACME","revision":2}'></textarea></label>
+<div hidden id="fileLabel"><label>Payload file<input type="file" id="payloadFile"></label></div>
+<p>UTF-8 · 256 KiB maximum. Starts a real instance directly without publishing to Kafka.</p>
+<button id="send">Start workflow</button>
+</form>
+<p role="status" id="uploadResult"></p>
+</dialog>
 <script src="console.js"></script>
 </html>

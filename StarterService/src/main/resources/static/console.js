@@ -68,12 +68,12 @@ function render() {
       const route = (p.mode === 'DIRECT' ? 'ingestion/' : 'messages/') + p.name;
       return '<tr>'+profileCell(p,p.mode)+'<td>'+esc(new URL(route,location.href).pathname)+
         '</td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+(p.workflow ? esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest') : 'Zeebe subscription')+
-        '</small></td><td><span>'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
+        '</small></td><td><span>'+row.status+'</span></td><td>'+uploadButton(p)+'<button class="secondary" data-toggle="'+p.id+'">'+
         (p.active?'Deactivate':'Activate')+'</button></td></tr>';
     }
     return '<tr>'+profileCell(p,p.cluster)+'<td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
       '</small></td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest')+
-      '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
+      '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td>'+uploadButton(p)+'<button class="secondary" data-toggle="'+p.id+'">'+
       (p.active?'Deactivate':'Activate')+'</button></td></tr>';
   }).join('');
   el('list').innerHTML = '<table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
@@ -143,6 +143,11 @@ function openForm(profile, sample) {
 }
 el('list').onclick = async e => {
   const b = e.target;
+  if (b.dataset.upload) {
+    const row = currentProfiles().find(x => x.profile.id === Number(b.dataset.upload));
+    if (row) openUpload(row.profile);
+    return;
+  }
   if (b.dataset.history) {
     const row = currentProfiles().find(x => x.profile.id === Number(b.dataset.history));
     if (row) showHistory(row.profile);
@@ -160,7 +165,7 @@ el('list').onclick = async e => {
   try { await api((isHttp()?'http/':'profiles/')+p.id+'/active','PUT',!p.active); await refresh(); }
   catch (error) { el('notice').textContent = error.message; b.disabled = false; }
 };
-for (const form of document.forms) form.onsubmit = async e => {
+for (const form of document.querySelectorAll("#messageForm,#profileForm")) form.onsubmit = async e => {
   e.preventDefault();
   const button = form.querySelector('button');
   button.disabled = true;
@@ -211,7 +216,8 @@ function showHistory(profile) {
 
 function instanceRow(profile, item) {
   const tr = document.createElement('tr');
-  for (const value of [item.key, item.workflow + ' · v' + item.version, new Date(item.startedAt).toLocaleString(),
+  tr.insertCell().append(instanceLink(item.key));
+  for (const value of [item.workflow + ' · v' + item.version, new Date(item.startedAt).toLocaleString(),
       item.state + (item.incident ? ' · Incident' : '')]) {
     tr.insertCell().textContent = value;
   }
@@ -264,3 +270,68 @@ async function loadHistory(profile, path, cursor = null) {
 }
 el('historyClose').onclick = () => historyDialog.close();
 historyDialog.onclose = () => { historyRequest++; };
+
+function uploadButton(p) {
+  return p.active && (!isHttp() || p.mode === 'DIRECT')
+    ? '<button class="secondary" data-upload="'+p.id+'">Send payload</button> ' : '';
+}
+
+function instanceLink(key) {
+  const a = document.createElement('a');
+  a.href = 'http://localhost:8088/operate/processes/' + encodeURIComponent(key);
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.className = 'jaeger';
+  a.textContent = key + ' ↗';
+  a.title = 'Open in Operate';
+  return a;
+}
+
+const uploadDialog = el('upload');
+const uploadForm = el('uploadForm');
+const result = el('uploadResult');
+el('dismissUpload').onclick = () => uploadDialog.close();
+uploadDialog.oncancel = e => { if (el('send').disabled) e.preventDefault(); };
+el('uploadMode').onchange = () => {
+  const file = el('uploadMode').value === 'file';
+  el('pasteLabel').style.display = file ? 'none' : '';
+  el('fileLabel').hidden = !file;
+};
+
+function openUpload(p) {
+  const endpoint = 'api/inbound/' + (isHttp() ? 'http/' : 'profiles/') + p.id + '/upload';
+  el('uploadRoute').textContent = p.name+' · '+p.message+' → '+p.workflow+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest');
+  uploadForm.reset();
+  uploadForm.hidden = false;
+  el('uploadMode').onchange();
+  result.textContent = '';
+  uploadDialog.showModal();
+  uploadForm.onsubmit = async event => {
+    event.preventDefault();
+    if (el('send').disabled) return;
+    const file = el('uploadMode').value === 'file' ? el('payloadFile').files[0]
+      : new Blob([el('paste').value], {type:'text/plain'});
+    if (!file?.size || file.size > 262144) {
+      result.textContent = 'Provide a nonempty payload up to 256 KiB.';
+      return;
+    }
+    const body = new FormData();
+    body.append('payload', file, file.name || 'payload.txt');
+    el('send').disabled = el('dismissUpload').disabled = true;
+    result.textContent = 'Starting workflow…';
+    try {
+      const response = await fetch(endpoint, {method:'POST', body});
+      if (response.status === 409) return result.textContent = 'This profile is no longer active for direct starts.';
+      if (response.status === 400) return result.textContent = 'Provide nonblank UTF-8 text.';
+      if (!response.ok) throw Error();
+      const {instanceId} = await response.json();
+      if (!instanceId) throw Error();
+      uploadForm.hidden = true;
+      result.replaceChildren('Workflow started. Open instance ', instanceLink(instanceId));
+    } catch {
+      result.textContent = 'Start could not be confirmed. Check instance history before retrying.';
+    } finally {
+      el('send').disabled = el('dismissUpload').disabled = false;
+    }
+  };
+}
