@@ -1,0 +1,9 @@
+{
+  "correlationKey": "PAY-000001",
+  "ttlSeconds": 120,
+  "incomingMessage": {
+    "messageId": "set-001",
+    "payload": "{\"status\":\"SETTLED\"}",
+    "attributes": {}
+  }
+}

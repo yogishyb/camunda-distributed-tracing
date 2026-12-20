@@ -1,0 +1,9 @@
+{
+  "correlationKey": "NO-MATCH",
+  "ttlSeconds": 0,
+  "incomingMessage": {
+    "messageId": "wrong-001",
+    "payload": "{\"status\":\"APPROVED\"}",
+    "attributes": {}
+  }
+}

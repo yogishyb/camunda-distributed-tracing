@@ -4,19 +4,15 @@ This repository includes the **Gradle Wrapper** (`gradlew`, `gradlew.bat`, `grad
 
 ## Structure and configuration
 
-```text
-camunda-distributed-tracing/
-├── settings.gradle             # includes StarterService
-├── build.gradle                # shared configuration and packaging tasks
-├── gradlew                     # macOS/Linux wrapper
-├── gradle/wrapper/             # pinned Gradle distribution
-├── StarterService/
-│   ├── build.gradle            # Spring Boot application and OTel dependencies
-│   └── src/main/java/...
-└── Infrastructure/             # Docker Compose + Collector + index template
-```
+The [root build](../build.gradle) configures Java 21, Spring Boot 3.5.0 and JUnit Platform. The [wrapper](../gradle/wrapper/gradle-wrapper.properties) selects Gradle 9.8.0.
 
-The root build uses Java 21 toolchains, Maven Central, JUnit 6.0.0, and declares Spring Boot Gradle plugin version 3.5.0. `StarterService` applies Spring Boot, adds the web starter, and OpenTelemetry API/SDK/OTLP exporter. Its build file currently declares **both** an `enforcedPlatform` and a `platform` for the same OTel BOM 1.47.0; consider simplifying to one after resolving desired dependency version precedence.
+| Module | Artifact |
+|---|---|
+| common-library | Shared Java library for workers, models and tracing |
+| StarterService | Executable application with the console, HTTP endpoints and Kafka listeners |
+| DataValidatorWorker | Executable DMN and schema validation worker |
+| DataTransformerWorker | Executable JSLT worker |
+| MailNotificationWorker | Executable SMTP worker |
 
 ## Commands
 
@@ -38,9 +34,7 @@ Run at repository root:
 ./gradlew clean build
 ```
 
-With root `version = '1.0.0'`, the custom tasks are configured to produce `StarterService-1.0.0-SNAPSHOT.jar` and `StarterService-1.0.0.jar` in `StarterService/build/libs/`.
-
-**Caution:** Gradle's packaging tasks do not automatically delete old outputs. A JAR left over from a previous task may still be visible in `build/libs`; run `clean` when checking a single variant. The custom `buildSnapshot` and `buildRelease` task types are `BootJar`, not the standard `build` lifecycle; they package application classes but **do not run tests**.
+The release task depends on `bootJar`. The snapshot task copies that archive into `StarterService/build/libs/snapshots/` and appends `-SNAPSHOT` to the filename. Run `./gradlew clean test` separately to verify the project.
 
 ## Verify a Boot JAR
 

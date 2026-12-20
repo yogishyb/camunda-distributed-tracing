@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paymentId",
+    "amount",
+    "currency",
+    "beneficiary"
+  ],
+  "properties": {
+    "paymentId": {
+      "type": "string",
+      "pattern": "^PAY-[0-9]{6}$"
+    },
+    "amount": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000000,
+      "multipleOf": 0.01
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "USD",
+        "EUR",
+        "INR"
+      ]
+    },
+    "beneficiary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "accountId"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "accountId": {
+          "type": "string",
+          "pattern": "^[A-Z0-9]{6,24}$"
+        }
+      }
+    }
+  }
+}

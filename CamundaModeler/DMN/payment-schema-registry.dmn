@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:biodi="http://bpmn.io/schema/dmn/biodi/2.0" id="PaymentSchemaDefinitions" name="Payment Schema Registry" namespace="https://yogish.dev/camunda/payment" exporter="Camunda Modeler" exporterVersion="5.52.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <decision id="payment-schema-registry" name="Payment Schema Registry">
+    <decisionTable id="PaymentSchemaTable">
+      <input id="ClientCodeInput" label="Client code">
+        <inputExpression id="ClientCodeExpression" typeRef="string">
+          <text>clientCode</text>
+        </inputExpression>
+      </input>
+      <input id="SchemaIdInput" label="Schema ID">
+        <inputExpression id="SchemaIdExpression" typeRef="string">
+          <text>schemaId</text>
+        </inputExpression>
+      </input>
+      <output id="SchemaTypeOutput" label="Schema type" name="schemaType" typeRef="string" />
+      <output id="SchemaOutput" label="JSON schema" name="schema" typeRef="string" biodi:width="488" />
+      <rule id="ExamplePaymentRule">
+        <inputEntry id="ExampleClient">
+          <text>"CLIENT-A"</text>
+        </inputEntry>
+        <inputEntry id="ExampleSchema">
+          <text>"PAYMENT-V1"</text>
+        </inputEntry>
+        <outputEntry id="ExampleType">
+          <text>"JSON"</text>
+        </outputEntry>
+        <outputEntry id="ExampleDefinition">
+          <text>"{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"paymentId\",\"amount\",\"currency\",\"beneficiary\"],\"properties\":{\"paymentId\":{\"type\":\"string\",\"pattern\":\"^PAY-[0-9]{6}$\"},\"amount\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"maximum\":1000000,\"multipleOf\":0.01},\"currency\":{\"type\":\"string\",\"enum\":[\"USD\",\"EUR\",\"INR\"]},\"beneficiary\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"accountId\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":100},\"accountId\":{\"type\":\"string\",\"pattern\":\"^[A-Z0-9]{6,24}$\"}}}}}"</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_1wfyljt">
+        <inputEntry id="UnaryTests_0q2v4ew">
+          <text>"Yogish"</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_056td6h">
+          <text>"schema-v1"</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_1gj2y5m">
+          <text>"JSON"</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_0k3kw9i">
+          <text>"{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Payment Initiation request schema\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"metadata\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"clientCode\": {\n          \"type\": \"string\"\n        },\n        \"schemaId\": {\n          \"type\": \"string\"\n        }\n      },\n      \"required\": [\n        \"clientCode\",\n        \"schemaId\"\n      ]\n    },\n    \"paymentId\": {\n      \"type\": \"string\"\n    },\n    \"amount\": {\n      \"type\": \"number\"\n    },\n    \"currency\": {\n      \"type\": \"string\"\n    },\n    \"beneficiary\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\"\n        },\n        \"accountId\": {\n          \"type\": \"string\"\n        }\n      },\n      \"required\": [\n        \"name\",\n        \"accountId\"\n      ]\n    }\n  },\n  \"required\": [\n    \"metadata\",\n    \"paymentId\",\n    \"amount\",\n    \"currency\",\n    \"beneficiary\"\n  ]\n}"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="PaymentSchemaDiagram">
+      <dmndi:DMNShape id="PaymentSchemaShape" dmnElementRef="payment-schema-registry">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

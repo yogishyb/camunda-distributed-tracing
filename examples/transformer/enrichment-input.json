@@ -1,0 +1,14 @@
+{
+  "workflowContext": {},
+  "MESSAGES_DATA": {
+    "paymentReceived": {
+      "payload": "{\"paymentId\":\"PAY001\",\"amount\":150000}",
+      "attributes": {"clientCode":"CLIENT-A"}
+    },
+    "validationResponse": {
+      "payload": {"paymentId":"PAY001","status":"APPROVED","riskScore":25}
+    }
+  },
+  "workerOutputData": {"customerLookup":{"customerId":"CUST001"}},
+  "decisions": {"requiresApproval":false}
+}

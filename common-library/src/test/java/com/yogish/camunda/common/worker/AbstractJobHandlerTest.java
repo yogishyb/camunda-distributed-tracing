@@ -1,0 +1,103 @@
+package com.yogish.camunda.common.worker;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.yogish.camunda.common.exception.NonRetryableJobException;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.camunda.client.CamundaClient;
+import io.camunda.client.api.response.ActivatedJob;
+import io.camunda.client.api.worker.JobClient;
+import io.camunda.client.api.worker.JobWorker;
+import io.camunda.client.api.worker.JobWorkerBuilderStep1.JobWorkerBuilderStep3;
+import io.opentelemetry.api.OpenTelemetry;
+import java.time.Duration;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+import static org.mockito.Mockito.*;
+
+class AbstractJobHandlerTest {
+    private final CamundaClient client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
+    private final JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
+    private final ActivatedJob job = mock(ActivatedJob.class);
+    private final AbstractJobHandler<ObjectNode, Map<String, Object>> handler = new AbstractJobHandler<>(client, "validate", new WorkflowTracing(OpenTelemetry.noop()), ObjectNode.class) {
+        @Override
+        protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
+            if (input.isEmpty()) {
+                throw new IllegalArgumentException();
+            }
+            return Map.of("validated", true);
+        }
+    };
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(null,
+                JsonNodeFactory.instance.objectNode()));
+        when(job.getElementId()).thenReturn("Activity-1");
+    }
+
+    @Test
+    void registersAndClosesOnlyOnce() {
+        JobWorkerBuilderStep3 builder = client.newWorker().jobType("validate").handler(handler);
+        JobWorker worker = mock(JobWorker.class);
+        when(builder.open()).thenReturn(worker);
+        handler.registerWorker();
+        handler.registerWorker();
+        verify(builder).open();
+        handler.closeWorker();
+        handler.closeWorker();
+        verify(worker).close();
+    }
+
+    @Test
+    void completesWithOutput() {
+        when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(null,
+                JsonNodeFactory.instance.objectNode().put("payload", "hello")));
+        handler.handle(commands, job);
+        verify(commands.newCompleteCommand(0L).variables(new WorkerResult<>(Map.of("validate_Activity_1", Map.of("validated", true))))).send();
+        verify(commands, never()).newFailCommand(anyLong());
+    }
+
+    @Test
+    void permanentFailureCreatesIncidentWithoutRetries() {
+        AbstractJobHandler<ObjectNode, Map<String, Object>> permanent = new AbstractJobHandler<>(client, "validate", new WorkflowTracing(OpenTelemetry.noop()), ObjectNode.class) {
+            @Override
+            protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
+                throw new NonRetryableJobException("JSON schema validation failed");
+            }
+        };
+        when(job.getRetries()).thenReturn(3);
+        permanent.handle(commands, job);
+        verify(commands.newFailCommand(0L).retries(0)
+                .errorMessage("JSON schema validation failed")).send();
+        verify(commands, never()).newCompleteCommand(anyLong());
+    }
+
+    @Test
+    void failsWithOneFewerRetry() {
+        when(job.getRetries()).thenReturn(3);
+        handler.handle(commands, job);
+        verify(commands.newFailCommand(0L).retries(2).retryBackoff(Duration.ofSeconds(5))
+                .errorMessage("validate failed: IllegalArgumentException")).send();
+        verify(commands, never()).newCompleteCommand(anyLong());
+    }
+
+    @Test
+    void rejectsMissingInputWithoutBusinessExecution() {
+        when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(null, null));
+        handler.handle(commands, job);
+        verify(commands.newFailCommand(0L).retries(0).errorMessage("Missing workerConfig mapping")).send();
+        verify(commands, never()).newCompleteCommand(anyLong());
+    }
+
+    @Test
+    void resolvesAliasOrNormalizesFallback() {
+        org.junit.jupiter.api.Assertions.assertEquals("approval",
+                WorkerOutputResolver.resolve(" approval ", "mail-worker", "A"));
+        org.junit.jupiter.api.Assertions.assertEquals("mail_worker_A_1",
+                WorkerOutputResolver.resolve(" ", "mail-worker", "A-1"));
+        org.junit.jupiter.api.Assertions.assertThrows(NonRetryableJobException.class,
+                () -> WorkerOutputResolver.resolve("bad.path", "worker", "x"));
+    }
+}

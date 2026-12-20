@@ -1,0 +1,32 @@
+{
+  "MESSAGES_DATA": {
+    "PAYMENT_INITIATION_REQUEST_MSG": {
+      "messageId": "379d54fe-c3a2-4aca-91ca-eace42620ae3",
+      "connectionProfileName": "PAYMENT_INITIATION_REQUEST_MSG",
+      "messageVersion": 1,
+      "sourceType": "MANUAL",
+      "payload": "{\n  \"metadata\": {\n    \"clientCode\": \"Yogish\",\n    \"schemaId\":\"schema-v1\",\n    \"clientMail\": \"yoishayb2@gmail.com\"\n  },\n  \"paymentId\": \"PAY-000001\",\n  \"amount\": 1250.75,\n  \"currency\": \"INR\",\n  \"beneficiary\": {\n    \"name\": \"DoomsDay\",\n    \"accountId\": \"ACCT000123\"\n  }\n}",
+      "headers": {},
+      "sourceMetadata": null,
+      "receivedAt": 1797771406.356115
+    }
+  },
+  "workerOutputData": {
+    "validationResult": {
+      "valid": true,
+      "schemaType": "JSON"
+    },
+    "transformationResult": {
+      "transformedPayload": {
+        "id": "PAY-000001",
+        "recipient": "DoomsDay",
+        "amount": 1250.75,
+        "currency": "INR",
+        "notification": "Payment PAY-000001 for DoomsDay"
+      }
+    },
+    "notificationResult": {
+      "status": "SIMULATED"
+    }
+  }
+}

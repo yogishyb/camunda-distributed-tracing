@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+ xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+ xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+ xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+ xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+ modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0"
+ targetNamespace="https://yogish.dev/camunda">
+  <process id="kafka-intake" name="Kafka intake" isExecutable="true">
+    <startEvent id="Received" name="Record received">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=connectionProfileInboundMessage" target="MESSAGES_DATA"/>
+          <zeebe:output source="=workflowContext" target="workflowContext"/>
+          <zeebe:output source="={}" target="workerOutputData"/>
+          <zeebe:output source="={}" target="decisions"/>
+        </zeebe:ioMapping>
+      </extensionElements>
+      <outgoing>ToEnd</outgoing>
+    </startEvent>
+    <endEvent id="Done" name="Captured"><incoming>ToEnd</incoming></endEvent>
+    <sequenceFlow id="ToEnd" sourceRef="Received" targetRef="Done"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="kafka-intake">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="Received">
+        <dc:Bounds x="172" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="Done">
+        <dc:Bounds x="382" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="edge_di" bpmnElement="ToEnd">
+        <di:waypoint x="208" y="120"/><di:waypoint x="382" y="120"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

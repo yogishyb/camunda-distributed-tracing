@@ -1,0 +1,16 @@
+
+
+
+
+Wf name:
+
+PAYMENT_INITIATION_PROCCESSOR_WORKFLOW
+
+Connection Name
+
+PAYMENT_INITIATION_REQUEST_CONNECTION
+topic :  payment-initiation-requested
+cg :
+payment-initiation-requested-cg
+
+Message name:  PAYMENT_INITIATION_REQUEST_MSG

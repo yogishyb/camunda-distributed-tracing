@@ -1,0 +1,21 @@
+def payload(value)
+  if (is-string($value)) from-json($value) else $value
+
+let payment = payload(.MESSAGES_DATA.paymentReceived.payload)
+let validation = payload(.MESSAGES_DATA.validationResponse.payload)
+let customer = .workerOutputData.customerLookup
+
+if ($payment.paymentId == null or $validation.paymentId != $payment.paymentId or
+    $validation.status == null or $validation.riskScore == null or
+    $payment.amount == null or $customer.customerId == null or
+    .decisions.requiresApproval == null)
+  error("Missing or mismatched enrichment inputs")
+else {
+  "transactionId": $payment.paymentId,
+  "amount": $payment.amount,
+  "validationStatus": $validation.status,
+  "riskScore": $validation.riskScore,
+  "customerId": $customer.customerId,
+  "requiresApproval": .decisions.requiresApproval,
+  "clientCode": .MESSAGES_DATA.paymentReceived.attributes.clientCode
+}

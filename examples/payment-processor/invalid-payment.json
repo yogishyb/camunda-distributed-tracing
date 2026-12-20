@@ -1,0 +1,9 @@
+{
+  "paymentId": "PAY-000001",
+  "amount": -50,
+  "currency": "XXX",
+  "beneficiary": {
+    "name": "Example Recipient",
+    "accountId": "ACCT000123"
+  }
+}

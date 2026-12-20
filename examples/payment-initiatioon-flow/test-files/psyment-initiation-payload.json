@@ -1,0 +1,14 @@
+{
+  "metadata": {
+    "clientCode": "Yogish",
+    "schemaId":"schema-v1",
+    "clientMail": "yogishyb@proton.me"
+  },
+  "paymentId": "PAY-000001",
+  "amount": 1250.75,
+  "currency": "INR",
+  "beneficiary": {
+    "name": "DoomsDay",
+    "accountId": "ACCT000123"
+  }
+}

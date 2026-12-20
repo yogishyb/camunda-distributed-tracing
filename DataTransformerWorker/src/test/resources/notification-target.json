@@ -1,0 +1,7 @@
+{
+  "id": "PAY-000001",
+  "recipient": "Example Recipient",
+  "amount": 1250.75,
+  "currency": "INR",
+  "notification": "Payment PAY-000001 for Example Recipient"
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0"
+             id="ClaimSchemaDefinitions" name="Claim Schema Registry"
+             namespace="https://yogish.dev/camunda/claim">
+  <decision id="claim-schema-registry" name="Claim Schema Registry">
+    <decisionTable id="ClaimSchemaTable" hitPolicy="UNIQUE">
+      <input id="ClientCodeInput" label="Tenant">
+        <inputExpression id="ClientCodeExpression" typeRef="string"><text>tenantId</text></inputExpression>
+      </input>
+      <input id="SchemaIdInput" label="Revision">
+        <inputExpression id="SchemaIdExpression" typeRef="number"><text>revision</text></inputExpression>
+      </input>
+      <output id="SchemaTypeOutput" name="schemaType" label="Schema type" typeRef="string"/>
+      <output id="SchemaOutput" name="schema" label="JSON schema" typeRef="string"/>
+      <rule id="ExampleClaimRule">
+        <inputEntry id="ExampleClient"><text>"ACME"</text></inputEntry>
+        <inputEntry id="ExampleSchema"><text>2</text></inputEntry>
+        <outputEntry id="ExampleType"><text>"JSON"</text></outputEntry>
+        <outputEntry id="ExampleDefinition"><text>"{\"type\": \"object\", \"required\": [\"claimId\"], \"properties\": {\"claimId\": {\"type\": \"string\"}}}"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="ClaimSchemaDiagram">
+      <dmndi:DMNShape id="ClaimSchemaShape" dmnElementRef="claim-schema-registry">
+        <dc:Bounds x="160" y="100" width="180" height="80"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

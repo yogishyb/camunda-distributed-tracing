@@ -1,117 +1,185 @@
 # Camunda Distributed Tracing
 
-A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot (Java 21)**, **Gradle multi-project builds**, and **distributed tracing with OpenTelemetry and Jaeger**.
+Follow a payment from a Kafka record or HTTP upload through schema validation, JSON transformation and email delivery. Open the process instance in Operate to see **what ran**, then follow its spans in Jaeger to see **where time was spent**.
 
-## Run the three-worker example
+This Java 21 and Spring Boot project demonstrates how independently deployed Camunda 8 workers share business state and a trace across asynchronous job boundaries.
 
-Start the infrastructure below and deploy [data-processing.bpmn](processes/data-processing.bpmn) once from Camunda Modeler to the local cluster. Run each command in its own terminal from the repository root.
+[▶ Watch Yogish’s project video on YouTube](https://youtu.be/kYmRfX9UjBQ)
 
-```bash
-./gradlew :DataValidatorWorker:bootRun
-./gradlew :DataTransformerWorker:bootRun
-./gradlew :MailNotificationWorker:bootRun
-./gradlew :StarterService:bootRun
+[Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
+
+## How a payment moves through the system
+
+```mermaid
+flowchart TD
+    K[Kafka topic] --> S[StarterService]
+    H[HTTP request or console upload] --> S
+    S <-->|Resolve profile and record instance| P[(PostgreSQL)]
+    S -->|Start process| Z[Camunda 8.10 / Zeebe]
+    Z -->|1. Validate| V[DataValidatorWorker]
+    V -->|Select schema| D[DMN decision]
+    Z -->|2. Transform| T[DataTransformerWorker]
+    T --> J[Inline JSLT to HTML]
+    Z -->|3. Notify| M[MailNotificationWorker]
+    M --> SMTP[SMTP server]
 ```
 
-Start an instance with a small UTF-8 text file.
+The numbered jobs run in sequence. Zeebe coordinates them through BPMN. The workers never need each other's network addresses. A shared OpenTelemetry library connects their spans. The [architecture guide](docs/architecture.md) covers trace propagation, persistence and delivery guarantees.
 
-```bash
-printf 'Hello Camunda' | curl -fS http://localhost:8080/start-service/start \
-  -F workflowName=data-processing -F workflowVersion=LATEST -F 'payloadFile=@-;filename=payload.txt'
+## First run
+
+Use **kafka-intake** for a first check. It ends immediately and requires no workers, DMN, SMTP credentials or email recipient.
+
+1. Install JDK 21, Docker with Compose v2 and Camunda Modeler. Run the following from the repository root. On Windows use `gradlew.bat`.
+
+   ```bash
+   docker compose -f Infrastructure/docker-compose.yml up -d
+   docker compose -f Infrastructure/docker-compose.yml ps -a
+   ./gradlew :StarterService:bootRun
+   ```
+
+2. Wait for PostgreSQL, Kafka and Camunda to be ready. An exited `elasticsearch-init` with code 0 is expected. StarterService runs Flyway on startup.
+3. Deploy [kafka-intake.bpmn](CamundaModeler/BPMN/kafka-intake.bpmn) from Modeler to the local cluster. The host endpoints are `http://localhost:26500` for gRPC and `http://localhost:8088` for REST.
+4. In [Kafbat](http://localhost:8085), create topic `claims` with one partition and replication factor 1.
+5. In the [workflow console](http://127.0.0.1:8080/start-service/), create message definition `CLAIM_RECEIVED`, version 1, with sample `{"claimId":"C001"}`. Create and activate a Kafka profile using the settings below.
+
+   | Setting | Value |
+   |---|---|
+   | Name / cluster | `Claims intake` / `local` |
+   | Topic / consumer group | `claims` / `claims-intake-v1` |
+   | Message definition | `CLAIM_RECEIVED` v1 |
+   | Process ID / version | `kafka-intake` / latest |
+
+6. Once the profile shows **Listening**, publish `{"claimId":"C001"}` to the topic in Kafbat. Click the profile name and refresh after Camunda indexes the instance. Open the instance key in Operate and check `MESSAGES_DATA.CLAIM_RECEIVED.payload`. The expected state is **Completed**.
+
+**Send payload** starts a real instance directly and immediately returns a clickable key. Use Kafbat to exercise Kafka consumption, headers and offsets. Using both paths creates two instances.
+
+## Explore the full workflow
+
+Start with the [payment initiation walkthrough](docs/payment-initiation.md). It includes the exact BPMN and DMN files, a synthetic request, expected variables, and instructions for testing with an SMTP sink.
+
+> [!WARNING]
+> The mail worker calls SMTP even though it returns `SIMULATED`. Replace the sample recipient with a test address and use a local mail sink. The local console and cluster are for trusted development environments. Use synthetic data because payloads can appear in logs and Operate.
+
+## Why workers return `workerResult`
+
+A worker completes one job at a time. The process needs to retain results from several jobs. Using the same variable name for both can hide earlier results. This is **variable shadowing**.
+
+### How a previous result can disappear
+
+Suppose a process already has a transformation result and a validation job finishes next. This example reverses the usual payment task order to show that the problem can affect any key.
+
+```json
+{
+  "workerOutputData": {
+    "transformationResult": { "id": "PAY-000001" }
+  }
+}
 ```
 
-Use the BPMN process ID for `workflowName`. Omit the version for latest or supply a positive integer. The response includes the instance key as `instanceId` and the resolved version. Check progress in Operate.
+If the worker returns a new one-entry object also called `workerOutputData`, the task-local variable hides the process variable of the same name while Zeebe evaluates the output mapping.
 
-| Module | Default worker.job-type | Behavior |
-|---|---|---|
-| DataValidatorWorker | data-validator | Rejects blank payloads and sets validated |
-| DataTransformerWorker | data-transformer | Trims and uppercases payload into transformedPayload |
-| MailNotificationWorker | mail-notification | Logs the instance key and sets mailStatus to SIMULATED. No email is sent. |
+| FEEL source | Process target |
+|---|---|
+| `=workerOutputData.validationResult` | `workerOutputData.validationResult` |
 
-All four applications default to the `local` Spring profile in `application.yml`. Each application has its own `application-local.yml` with local Camunda addresses and, for workers, its job type. Use `SPRING_PROFILES_ACTIVE` to select another profile and supply its required configuration. Override `WORKER_JOB_TYPE` per application and match the corresponding BPMN task type. The shared client uses gRPC at localhost:26500 and REST at localhost:8088. Override with `CAMUNDA_CLIENT_GRPC_ADDRESS` and `CAMUNDA_CLIENT_REST_ADDRESS` (include the URL scheme). This example assumes an unprotected local cluster. Worker exceptions consume one retry with a five-second backoff.
+The source now reads from the one-entry object. If the engine builds a fresh parent object from this mapping, the process can lose `transformationResult`. The resulting state looks like this.
 
-## Quick start (macOS)
-
-Requirements: Docker Desktop with Compose, JDK 21, and Git. **No global Gradle installation is needed**: use `./gradlew`.
-
-```bash
-git clone -b develop https://github.com/yogishyb/camunda-distributed-tracing.git
-cd camunda-distributed-tracing
-
-# Review the Compose configuration and startup dependencies
-docker compose -f Infrastructure/docker-compose.yml config
-
-# Start Elasticsearch, its initialization job, Kibana,
-# OpenTelemetry Collector, Jaeger, and Camunda 8
-docker compose -f Infrastructure/docker-compose.yml up -d
-
-# One-shot elasticsearch-init should exit successfully
-docker compose -f Infrastructure/docker-compose.yml ps -a
-docker compose -f Infrastructure/docker-compose.yml logs --tail=100 camunda
-
-# Build and start the Spring Boot module
-./gradlew :StarterService:bootRun
+```json
+{
+  "workerOutputData": {
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
 ```
 
-The existing Compose project is named `camunda-distributed-tracing`. Camunda and Elasticsearch can take time to initialize; `depends_on` alone does not mean Camunda is ready. On a new Docker Desktop installation, allow sufficient RAM for Elasticsearch, Camunda and Kibana. If any container exits, inspect its logs.
+### How the payment workflow preserves both results
 
-### Infrastructure lifecycle
+The shared handler reads the task header `workerOutputKeyName`. With the value `validationResult`, it completes the job with this task-local response.
 
-All commands below run **from the repository root**.
+```json
+{
+  "workerResult": {
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
+```
+
+In Modeler, open **Validate → Outputs**. The [payment BPMN](examples/payment-initiatioon-flow/PAYMENT_INITIATION_PROCCESSOR_WORKFLOW.bpmn) reads from the separate response and targets the named property in process state.
+
+| FEEL source | Process target |
+|---|---|
+| `=workerResult.validationResult` | `workerOutputData.validationResult` |
+
+The intended process state contains both entries.
+
+```json
+{
+  "workerOutputData": {
+    "transformationResult": { "id": "PAY-000001" },
+    "validationResult": { "valid": true, "schemaType": "JSON" }
+  }
+}
+```
+
+**Verify in Operate** after each task completes. Separate names prevent shadowing. Whether a nested target retains sibling entries also depends on the engine's output mapping mode. In the actual payment flow, check that `validationResult` survives transformation and that both entries survive notification. See the [complete mapping table](docs/payment-initiation.md#4-verify-the-result).
+
+## Developer guide
+
+| I want to… | Start here |
+|---|---|
+| Understand service boundaries and the trace pipeline | [Architecture](docs/architecture.md) · [Tracing implementation](docs/distributed-tracing.md) |
+| Configure ingress or debug history | [Kafka profiles](docs/kafka-inbound.md) · [HTTP profiles](docs/http-profiles.md) |
+| Build a worker or inspect variables | [Worker contract](docs/worker-contract.md) · [Process JSON](docs/Camunda_Workflow_JSON_Structure.md) |
+| Understand mapping choices | [JSLT design](docs/transformer.md) · [Design discussion](design-discussion/README.md) |
+| Manage the local environment | [Infrastructure](docs/infrastructure.md) · [Networking](docs/networking.md) · [Observability](docs/observability.md) |
+| Build and test | [Gradle modules](docs/gradle.md) · [Build configuration](build.gradle) |
+
+## Local verification
 
 ```bash
-# Validate configuration
-docker compose -f Infrastructure/docker-compose.yml config
-
-# Download images and start/reconcile everything
-docker compose -f Infrastructure/docker-compose.yml pull
-docker compose -f Infrastructure/docker-compose.yml up -d
-
-# Start just a subset (Compose may start dependencies too)
-docker compose -f Infrastructure/docker-compose.yml up -d elasticsearch jaeger otel-collector
-docker compose -f Infrastructure/docker-compose.yml up -d camunda
-
-# Inspect state and logs
-docker compose -f Infrastructure/docker-compose.yml ps -a
-docker compose -f Infrastructure/docker-compose.yml logs -f
-docker compose -f Infrastructure/docker-compose.yml logs -f camunda
-docker compose -f Infrastructure/docker-compose.yml logs -f otel-collector
-
-# Stop and restart while keeping data
+./gradlew clean test
+docker compose -f Infrastructure/docker-compose.yml config --quiet
 docker compose -f Infrastructure/docker-compose.yml stop
-docker compose -f Infrastructure/docker-compose.yml start
-docker compose -f Infrastructure/docker-compose.yml restart camunda
-
-# Remove Compose containers/networks, keep named volumes
-docker compose -f Infrastructure/docker-compose.yml down
-
-# DANGEROUS: delete project-managed persistent data too
-docker compose -f Infrastructure/docker-compose.yml down -v
-
-# DANGEROUS: additionally remove images used by services
-docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-orphans
 ```
 
-**Do not run `down -v` casually**: it deletes the project's `elasticsearch-data` and `camunda-data` volumes, including locally persisted traces/indices and workflow data. `docker system prune` affects resources beyond this project; prefer Compose-scoped cleanup. For more detail see [Infrastructure and operations](docs/infrastructure.md).
+Run the tests as a non-root user for embedded PostgreSQL. Test reports are under each module's `build/reports/tests/test/index.html`. The integration suite uses embedded Kafka and PostgreSQL. A passing suite alone cannot confirm a deployment, SMTP delivery or exported spans.
 
-## Service URLs and endpoints
+<a id="service-urls-and-endpoints"></a>
 
-### 1. Browser UI URLs (macOS host)
+## Project URLs
 
-| UI | URL | Purpose |
-| --- | --- | --- |
+Open these links on the machine running the local stack. Start StarterService separately for the console and Swagger UI.
+
+| Tool | URL | What to check |
+|---|---|---|
+| Workflow console | [http://127.0.0.1:8080/start-service/](http://127.0.0.1:8080/start-service/) | Profiles, payload uploads and instance history |
+| HTTP profiles | [http://127.0.0.1:8080/start-service/#http](http://127.0.0.1:8080/start-service/#http) | Direct starts and message subscriptions |
+| Message definitions | [http://127.0.0.1:8080/start-service/#messages](http://127.0.0.1:8080/start-service/#messages) | Names, versions and payload samples |
+| Swagger UI | [http://localhost:8080/start-service/swagger-ui/index.html](http://localhost:8080/start-service/swagger-ui/index.html) | Inspect and test StarterService APIs |
+| Kafbat | [http://localhost:8085](http://localhost:8085) | Topics, records and consumer lag |
 | Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
 | Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
-| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage Users/Auth/Grous|
+| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage users and groups |
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
+| Mailpit (optional) | [http://localhost:8025](http://localhost:8025) | Inspect captured mail after [starting the test sink](docs/payment-initiation.md) |
 
+Fresh local Camunda installations use `demo` / `demo`. Existing volumes may retain different credentials. The local APIs are unprotected. Keep this setup on a trusted development machine.
 
-Camunda initializes a local development administrator (`demo` / `demo`) on fresh startup. REST and gRPC APIs are explicitly unprotected for local development. These settings and UI routes have not been runtime-tested. Existing persisted users may retain their original credentials. Never use these demo credentials in production.
+### StarterService API routes
 
-### 2. Application and API endpoints (macOS host)
+The base URL is `http://localhost:8080/start-service`. See [HTTP request examples](docs/http-profiles.md) for payloads.
 
-Use these when running Java applications or diagnostic commands directly on your Mac.
+| Method | Relative path | Purpose |
+|---|---|---|
+| POST | `/start` or `/start/file` | Manual JSON or multipart workflow start |
+| POST | `/ingestion/{profile}` | Start a workflow through an active HTTP profile |
+| POST | `/messages/{profile}` | Publish a start message or callback |
+| GET | `/api/inbound/profiles` or `/api/inbound/http` | List Kafka or HTTP profiles |
+| GET | `/api/inbound/messages` | List message definitions |
+
+### Host endpoints
 
 | Service | Endpoint | Protocol / purpose |
 | --- | --- | --- |
@@ -123,18 +191,22 @@ Use these when running Java applications or diagnostic commands directly on your
 | OTel Collector | `localhost:4317` | OTLP/gRPC |
 | OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
 | OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+| Kafka | `localhost:9092` | Host bootstrap server |
+| PostgreSQL | `jdbc:postgresql://localhost:5433/profiles` | StarterService configuration and history |
+| Jaeger | `http://localhost:16686` | Trace search |
 
-### 3. Service-to-service endpoints (internal Docker network)
+### Docker network endpoints
 
-Use Compose service names and **container ports**, not host-published ports or localhost. These endpoints are for containers on the same Compose network.
+Use Compose service names and container ports. These endpoints are for containers on the same Compose network.
 
 | Source service | Destination | Internal endpoint | Protocol |
 | --- | --- | --- | --- |
+| Kafbat | Kafka | `kafka:29092` | Kafka |
+| Containerized applications | PostgreSQL | `profile-db:5432` | PostgreSQL |
 | Camunda | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
-| OTel Collector | Elasticsearch | `http://elasticsearch:9200` | HTTP |
 | OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
 | Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
 | Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
@@ -147,64 +219,173 @@ The Java applications are not yet defined as Compose services. The future endpoi
 
 **Security:** Elasticsearch, Kibana, Jaeger and Collector ports are currently published without an explicit host IP (normally all host interfaces); this is suitable only for trusted local development. Camunda ports explicitly bind to `127.0.0.1`. See [Docker networking](docs/networking.md).
 
-### Gradle multi-module build
+<a id="infrastructure-lifecycle"></a>
 
-The root build.gradle configures Java 21, dependencies, tests and packaging. The four applications use executable Boot JARs and depend on the plain Java JAR from `:common-library`. Snapshot copies go to `build/libs/snapshots/` within each application.
+## Docker commands
+
+Run individual commands from the repository root. Choose the section you need. Running every command would start the stack and then stop it.
+
+```bash
+# Validate configuration
+docker compose -f Infrastructure/docker-compose.yml config
+
+# Download images and start/reconcile everything
+docker compose -f Infrastructure/docker-compose.yml pull
+docker compose -f Infrastructure/docker-compose.yml up -d
+
+```
+
+### Start selected services
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat
+# Start just a subset (Compose may start dependencies too)
+docker compose -f Infrastructure/docker-compose.yml up -d elasticsearch jaeger otel-collector
+docker compose -f Infrastructure/docker-compose.yml up -d camunda
+
+```
+
+### Inspect status and logs
+
+Use Ctrl+C to stop following logs. The containers keep running.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml logs --tail=100 camunda
+docker compose -f Infrastructure/docker-compose.yml logs -f kafka profile-db
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker compose -f Infrastructure/docker-compose.yml logs -f
+docker compose -f Infrastructure/docker-compose.yml logs -f camunda
+docker compose -f Infrastructure/docker-compose.yml logs -f otel-collector
+
+```
+
+### Stop or restart and keep named volumes
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml stop
+docker compose -f Infrastructure/docker-compose.yml start
+docker compose -f Infrastructure/docker-compose.yml restart camunda
+
+# Remove Compose containers/networks, keep named volumes
+docker compose -f Infrastructure/docker-compose.yml down
+```
+
+### Complete Docker cleanup
+
+Run from the repository root. Stop the Spring Boot applications first so the workers and Kafka listeners disconnect. The commands below use the default Compose project name `camunda-distributed-tracing`. If you used a custom project name, use the same `-p` option and label value throughout.
+
+> [!WARNING]
+> Back up any data you need before deleting volumes. A reset removes PostgreSQL profiles and history, Kafka records and offsets, Camunda state, and Elasticsearch indices including Jaeger traces.
+
+#### 1. Inspect project resources
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker network ls --filter label=com.docker.compose.project=camunda-distributed-tracing
+docker volume ls --filter label=com.docker.compose.project=camunda-distributed-tracing
+docker system df
+```
+
+#### 2. Choose one project cleanup command
+
+| Goal | What gets removed |
+|---|---|
+| Keep data | Service containers, orphan containers and the Compose network |
+| Reset data | All of the above plus project volumes |
+| Full reset | All of the above plus service images Docker can remove |
+
+**Keep data** for the next startup.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml down --remove-orphans
+```
+
+**Reset data** and keep downloaded images.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml down -v --remove-orphans
+```
+
+**Full reset** including service images.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-orphans
+```
+
+Compose removes its default network automatically. This project declares four named volumes (`profile-db-data`, `profile-kafka-data`, `camunda-data` and `elasticsearch-data`). External networks and volumes are excluded from Compose cleanup.
+
+#### 3. Verify networks and volumes
+
+Repeat the inspection commands above. After a full reset, the project lists should be empty. If a resource remains, check which containers use it before removing it by exact name. Replace the placeholders with names from the filtered lists.
+
+```bash
+docker network inspect NETWORK_NAME
+docker ps -a --filter volume=VOLUME_NAME
+docker volume inspect VOLUME_NAME
+```
+
+Only remove confirmed unused project resources.
+
+```bash
+docker network rm NETWORK_NAME
+docker volume rm VOLUME_NAME
+```
+
+#### 4. Recreate the environment
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d
+docker compose -f Infrastructure/docker-compose.yml ps -a
+```
+
+Restart StarterService to run Flyway. After deleting volumes, redeploy BPMN and DMN resources and recreate topics, definitions and profiles. Follow the [first run](#first-run) to verify the stack.
+
+<details>
+<summary>Optional machine-wide cleanup of unused Docker resources</summary>
+
+**These commands affect every project on the selected Docker daemon.** Skip them for a project-only reset. Review each confirmation prompt. Removing stopped containers can make their volumes eligible for deletion.
+
+```bash
+# Inspect the active Docker context and disk usage
+docker context show
+docker system df -v
+
+# Remove unused networks only
+docker network prune
+
+# Remove stopped containers, unused networks, unused images and build cache
+docker system prune -a
+
+# Delete all unused local volumes, including named volumes
+docker volume prune -a
+```
+
+The last command can erase databases belonging to other stopped projects whose containers have been removed.
+
+</details>
+
+See [Infrastructure and operations](docs/infrastructure.md) for troubleshooting.
+
+## Run applications
+
+The Java applications run on the host. Start the infrastructure first, then use a separate terminal for each application you need.
+
+```bash
+./gradlew :StarterService:bootRun
+./gradlew :DataValidatorWorker:bootRun
+./gradlew :DataTransformerWorker:bootRun
+```
+
+The mail worker can deliver real email. Follow the [SMTP setup](docs/payment-initiation.md) before starting it with `./gradlew :MailNotificationWorker:bootRun`.
+
+### Gradle build commands
 
 ```bash
 ./gradlew --version
 ./gradlew projects
-./gradlew :StarterService:bootRun
+./gradlew clean test
 ./gradlew :StarterService:bootJar
-
-# Custom packaging tasks registered for Boot application modules
 ./gradlew :StarterService:clean :StarterService:buildSnapshot
 ./gradlew :StarterService:clean :StarterService:buildRelease
 ./gradlew :StarterService:clean :StarterService:buildSnapshot :StarterService:buildRelease
-
-# Confirm Boot JAR layout and launcher manifest
-jar tf StarterService/build/libs/StarterService-1.0.0.jar | grep 'BOOT-INF/'
-unzip -p StarterService/build/libs/StarterService-1.0.0.jar META-INF/MANIFEST.MF
 ```
-
-These custom `buildSnapshot` and `buildRelease` tasks **package** applications but do **not** run tests; use `./gradlew test` separately. `buildRelease` does not remove previously built snapshot JARs; use `clean` to distinguish fresh outputs. See [Gradle guide](docs/gradle.md).
-
-### Telemetry flow as currently configured
-
-```text
-StarterService (manual demo: WebhookTracingDemo)
-     | OTLP/HTTP: localhost:4318/v1/traces
-     v
-OpenTelemetry Collector
-     |-----> Elasticsearch (OTel-format traces, logs, metrics)
-     |-----> Jaeger OTLP ingestion
-                     |
-                     v
-                Elasticsearch (Jaeger storage format)
-                     ^
-                     |
-                 Jaeger Query UI
-```
-
-**Important:** The checked-in collector config currently exports traces to **both** Elasticsearch and Jaeger, so data is stored in two formats. Jaeger does **not** automatically read the Collector Elasticsearch export's indices; it uses its own storage schema. The standalone demo creates simulated webhook spans; it is not yet a multi-service Camunda process.
-
-To run the standalone demo, launch `com.yogish.camunda.starterservice.WebhookTracingDemo` from your IDE with the infrastructure running. The source hard-codes `http://localhost:4318/v1/traces`, which is appropriate when Java runs directly on the Mac (but not unmodified inside a container). See [Observability](docs/observability.md).
-
-## Detailed documentation
-
-- [Infrastructure and operations](docs/infrastructure.md) — start order, health, persistence, logs, cleanup, troubleshooting.
-- [Networking and IP addressing](docs/networking.md) — `localhost`, `127.0.0.1`, `127.0.0.2`, `0.0.0.0`, Docker DNS, ports, troubleshooting.
-- [Observability and tracing](docs/observability.md) — actual collector pipelines, Jaeger, Elasticsearch, testing.
-- [Gradle multi-module project](docs/gradle.md) — wrapper, project layout, Boot JAR packaging, snapshot vs release.
-
-## Roadmap
-
-1. Establish a healthy local Camunda 8 Orchestration Cluster and validate the matching client protocol and authentication.
-2. Model a real BPMN use case and deploy it through `StarterService`.
-3. Extend the three-worker example to five workers.
-4. Propagate trace context across workflow/process variables with clear trust boundaries.
-5. Verify span correlations and failure/retry/incident behavior in Jaeger and Camunda.
-
-
-
-   http://localhost:8080/start-service/swagger-ui/index.html
