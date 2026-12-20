@@ -41,6 +41,6 @@ public class DataTransformerWorker extends AbstractJobHandler<TransformationInpu
 
     @Override
     protected TransformationOutput doWork(TransformationInput input, WorkerContext context) {
-        return new TransformationOutput(WorkflowMapping.resolve(context.headers()).apply(input.state()));
+        return new TransformationOutput(WorkflowMapping.resolve(context.bpmnHeaders()).apply(input.state()));
     }
 }

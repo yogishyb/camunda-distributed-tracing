@@ -99,7 +99,11 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             Map<String, String> headers = job.getCustomHeaders();
             String name = WorkerOutputResolver.resolve(headers.get("workerOutputName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
-            O result = doWork(readInput(job, variables, context), context);
+            I workerConfig = readInput(job, variables, context);
+            log.info("Worker Context: \n\nYOGISHSTART{}YOGISHEND",context);
+            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
+
+            O result = doWork(workerConfig, context);
             output = new WorkerResult<>(Map.of(name, result));
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);

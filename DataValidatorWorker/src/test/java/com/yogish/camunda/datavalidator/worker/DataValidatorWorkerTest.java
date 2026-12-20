@@ -1,6 +1,6 @@
 package com.yogish.camunda.datavalidator.worker;
 
-import com.yogish.camunda.datavalidator.model.ValidationInput;
+import com.yogish.camunda.datavalidator.model.ValidatorConfig;
 import com.yogish.camunda.datavalidator.model.ValidationOutput;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,7 +50,7 @@ class DataValidatorWorkerTest {
 
     @Test
     void validatesWithArbitraryDecisionInputsAndJobTenant() {
-        ValidationInput input = new ValidationInput("{}", Map.of("orgId", TextNode.valueOf("A")));
+        ValidatorConfig input = new ValidatorConfig("{}", Map.of("orgId", TextNode.valueOf("A")));
         when(registry.lookup("claims", input.dmnLookupParameters(), "tenant-a"))
                 .thenReturn(new RegisteredSchema("JSON", "{}"));
         assertEquals(new ValidationOutput(true, "JSON"), worker.doWork(input, context));
@@ -59,9 +59,9 @@ class DataValidatorWorkerTest {
 
     @Test
     void rejectsMissingMappingOrHeaderWithoutLookup() {
-        assertThrows(NonRetryableJobException.class, () -> worker.doWork(new ValidationInput("{}", Map.of()), context));
+        assertThrows(NonRetryableJobException.class, () -> worker.doWork(new ValidatorConfig("{}", Map.of()), context));
         assertThrows(NonRetryableJobException.class, () -> worker.doWork(
-                new ValidationInput("{}", Map.of("key", TextNode.valueOf("x"))),
+                new ValidatorConfig("{}", Map.of("key", TextNode.valueOf("x"))),
                 new WorkerContext(null, 1L, Map.of())));
         verifyNoInteractions(registry);
     }

@@ -157,7 +157,7 @@ The shared handler reads this projection of the activated job:
 }
 ```
 
-The Java validator receives the contents of `workerConfig` as `ValidationInput`. The FEEL expression parses the string once. Its temporary `claim` and `lookup` values stay inside the expression. The raw string remains intact for schema validation.
+The Java validator receives the contents of `workerConfig` as `ValidatorConfig`. The FEEL expression parses the string once. Its temporary `claim` and `lookup` values stay inside the expression. The raw string remains intact for schema validation.
 
 Only these fields go to the [claim DMN](../examples/payment-processor/claim-schema-registry.dmn):
 
