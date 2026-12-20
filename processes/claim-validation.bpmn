@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE" />
+          <zeebe:output source="=connectionProfileInboundMessage" target="MESSAGES_DATA" />
           <zeebe:output source="=workflowContext" target="workflowContext" />
         </zeebe:ioMapping>
       </extensionElements>
