@@ -137,14 +137,25 @@ class WorkflowContractTest {
                 }
                 String name = WorkerOutputResolver.resolve(alias, type, task.getAttribute("id"));
                 Element output = (Element) task.getElementsByTagName("zeebe:output").item(0);
-                assertEquals("=workerOutputData." + name, output.getAttribute("source"));
-                assertEquals("workerOutputData." + name, output.getAttribute("target"));
-                assertTrue(targets.add(output.getAttribute("target")));
                 NodeList inputs = task.getElementsByTagName("zeebe:input");
-                if (type.equals("data-transformer")) {
-                    assertEquals(0, inputs.getLength());
+                boolean payment = model.equals("PAYMENT_INITIATION_PROCCESSOR_WORKFLOW");
+                if (payment) {
+                    Element snapshot = (Element) inputs.item(inputs.getLength() - 1);
+                    assertEquals("previousWorkerOutputs", snapshot.getAttribute("target"));
+                    assertEquals("=workerOutputData", snapshot.getAttribute("source"));
+                    assertEquals("workerOutputData", output.getAttribute("target"));
+                    assertEquals("=context merge([previousWorkerOutputs, { " + name
+                            + ": workerOutputData." + name + " }])", output.getAttribute("source"));
                 } else {
-                    assertEquals(1, inputs.getLength());
+                    assertEquals("=workerOutputData." + name, output.getAttribute("source"));
+                    assertEquals("workerOutputData." + name, output.getAttribute("target"));
+                }
+                assertTrue(targets.add(name));
+                int configCount = inputs.getLength() - (payment ? 1 : 0);
+                if (type.equals("data-transformer")) {
+                    assertEquals(0, configCount);
+                } else {
+                    assertEquals(1, configCount);
                     Element mapping = (Element) inputs.item(0);
                     assertEquals("workerConfig", mapping.getAttribute("target"));
                     if (type.equals("data-validator")) {
