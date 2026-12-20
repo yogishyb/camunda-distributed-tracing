@@ -152,7 +152,7 @@ See the [claim process state and worker contract](worker-contract.md) for the ex
 | `decisions` | Derived values for gateways | Initialized at start, future extractor |
 | `connectionProfileInboundMessage` | Input to an event | StarterService |
 | `workerConfig` | Task-local configuration for workers such as the validator | Task input mapping |
-| `result` | Named worker completion result | Shared job handler |
+| `workerOutputData` | Named worker completion result | Shared job handler |
 
 Direct creation can leave `connectionProfileInboundMessage` at process scope. Downstream tasks should read the named slot. The transformer exposes only the four standard roots.
 
@@ -164,7 +164,7 @@ Leave the transformer’s BPMN inputs empty. Use job type `data-transformer` and
 |---|---|
 | `mappingName` | `PaymentEnrichment` |
 | `mappingVersion` | `1` |
-| `workerOutputName` | `transformation` |
+| `workerOutputKeyName` | `transformation` |
 | `mappingExpression` | Paste the complete expression below |
 
 ```jslt
@@ -186,7 +186,7 @@ else {
 }
 ```
 
-Map `=result.transformation` to `workerOutputData.transformation`. The worker wraps the JSLT output in `transformedPayload`. A downstream task reads `workerOutputData.transformation.transformedPayload`. Separate output targets keep parallel branches from replacing each other’s results.
+Map `=workerOutputData.transformation` to `workerOutputData.transformation`. The worker wraps the JSLT output in `transformedPayload`. A downstream task reads `workerOutputData.transformation.transformedPayload`. Separate output targets keep parallel branches from replacing each other’s results.
 
 ## 6. Verify the workflow
 

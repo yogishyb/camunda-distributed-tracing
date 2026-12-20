@@ -12,7 +12,7 @@ public final class WorkerOutputResolver {
         if (configured != null && !configured.isBlank()) {
             String name = configured.strip();
             if (!NAME.matcher(name).matches()) {
-                throw new NonRetryableJobException("Invalid workerOutputName");
+                throw new NonRetryableJobException("Invalid workerOutputKeyName");
             }
             return name;
         }

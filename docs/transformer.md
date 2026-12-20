@@ -36,7 +36,7 @@ flowchart TD
 2. AbstractJobHandler restores tracing. The validator and notification worker require workerConfig. DataTransformerWorker always reads the workflow root.
 3. The transformer reads the activation JSON and retains workflowContext, MESSAGES_DATA, workerOutputData and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
 4. WorkflowMapping resolves the three inline headers, compiles JSLT with imports disabled and applies it. A let binding is local to this evaluation. It writes no process variables. The helper parses only selected serialized payloads, preserving ordinary strings such as account numbers.
-5. The worker completes with result.transformation.transformedPayload. The BPMN output mapping persists one named entry. Notify receives only its notification string. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
+5. The worker completes with workerOutputData.transformation.transformedPayload. The BPMN output mapping persists one named entry. Notify receives only its notification string. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
 
 ## Configure Camunda Modeler
 
@@ -44,7 +44,7 @@ Open [payment-events.bpmn](../CamundaModeler/BPMN/payment-events.bpmn) and selec
 
 | Header | Value |
 |---|---|
-| workerOutputName | transformation |
+| workerOutputKeyName | transformation |
 | mappingName | payment-settlement |
 | mappingVersion | 1 |
 | mappingExpression | Paste the full contents of [settlement.jslt](../examples/transformer/settlement.jslt) as plain text |
@@ -55,7 +55,7 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 |---|---|---|
 | Approval catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
 | Settlement catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
-| Transform output | `=result.transformation` | workerOutputData.transformation |
+| Transform output | `=workerOutputData.transformation` | workerOutputData.transformation |
 | Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 
 Keep the output alias aligned with the FEEL source. This change breaks old payload-only mappings. Drain existing instances or migrate them before switching workers. Update all expressions to start at the workflow root, remove transformer inputs and deploy the revised BPMN.

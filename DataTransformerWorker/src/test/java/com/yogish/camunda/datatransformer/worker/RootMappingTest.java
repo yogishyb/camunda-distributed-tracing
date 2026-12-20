@@ -34,7 +34,7 @@ class RootMappingTest {
     }
 
     private Map<String, String> headers(String expression) {
-        return Map.of("workerOutputName", "transformation",
+        return Map.of("workerOutputKeyName", "transformation",
                 "mappingName", "enrichment", "mappingVersion", "1", "mappingExpression", expression);
     }
 
@@ -79,7 +79,7 @@ class RootMappingTest {
     @Test
     void runsActualCatchEventMapping() throws Exception {
         var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(getClass().getResourceAsStream("/BPMN/payment-events.bpmn"));
+                .parse(getClass().getResourceAsStream("/payment-events.bpmn"));
         var tasks = doc.getElementsByTagName("serviceTask");
         var headers = new HashMap<String, String>();
         for (int i = 0; i < tasks.getLength(); i++) {

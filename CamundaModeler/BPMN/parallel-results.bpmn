@@ -16,12 +16,12 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-validator" retries="3"/>
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="validation"/>
-          <zeebe:header key="decisionId" value="payment-schema-registry"/>
+          <zeebe:header key="workerOutputKeyName" value="validation"/>
+          <zeebe:header key="dmnTableName" value="payment-schema-registry"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
-          <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
+          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -36,13 +36,13 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-transformer" retries="3"/>
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="first"/>
+          <zeebe:header key="workerOutputKeyName" value="first"/>
           <zeebe:header key="mappingName" value="payment-id"/>
           <zeebe:header key="mappingVersion" value="1"/>
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.paymentId"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=result.first" target="workerOutputData.first"/>
+          <zeebe:output source="=workerOutputData.first" target="workerOutputData.first"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>
@@ -57,7 +57,7 @@
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.beneficiary.name"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=result.data_transformer_B" target="workerOutputData.data_transformer_B"/>
+          <zeebe:output source="=workerOutputData.data_transformer_B" target="workerOutputData.data_transformer_B"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F3</incoming>

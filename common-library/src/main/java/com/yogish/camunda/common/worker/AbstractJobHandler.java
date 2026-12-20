@@ -100,13 +100,9 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             String name = WorkerOutputResolver.resolve(headers.get("workerOutputKeyName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
             I workerConfig = readInput(job, variables, context);
-            log.info("Worker Context: \n\nYOGISHSTART{}YOGISHEND",context);
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
 
             O result = doWork(workerConfig, context);
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
             output = new WorkerResult<>(Map.of(name, result));
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
@@ -115,7 +111,6 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
                     .retries(0)
                     .errorMessage(failure.getMessage())
                     .send().join();
-            log.warn(" Errored Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
             span.setAttribute("camunda.job.outcome", "failed");
             return;
         } catch (Exception failure) {

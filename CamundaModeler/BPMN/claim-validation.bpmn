@@ -14,12 +14,12 @@
       <extensionElements>
         <zeebe:taskDefinition type="data-validator" retries="3" />
         <zeebe:taskHeaders>
-          <zeebe:header key="workerOutputName" value="validation" />
+          <zeebe:header key="workerOutputKeyName" value="validation" />
           <zeebe:header key="dmnTableName" value="claim-schema-registry" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { claim: from json(payloadToValidate), lookup: { tenantId: claim.tenantId, revision: claim.revision } }.lookup }" target="workerConfig" />
-          <zeebe:output source="=result.validation" target="workerOutputData.validation" />
+          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
