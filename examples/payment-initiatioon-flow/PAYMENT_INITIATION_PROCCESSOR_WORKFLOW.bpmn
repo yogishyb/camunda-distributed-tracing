@@ -21,7 +21,8 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ &#10;payloadToValidate: MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload,&#10;dmnLookupParameters: { &#10;   claim: from json(payloadToValidate),&#10;   lookup:{&#10;     clientCode: claim.metadata.clientCode, &#10;     schemaId: claim.metadata.schemaId&#10;   } &#10; }.lookup&#10;}&#10;  " target="workerConfig" />
-          <zeebe:output source="=workerOutputData.validationResult" target="workerOutputData.validationResult" />
+          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
+          <zeebe:output source="=context merge([previousWorkerOutputs, { validationResult: workerOutputData.validationResult }])" target="workerOutputData" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -37,7 +38,8 @@
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=workerOutputData.transformationResult" target="workerOutputData.transformationResult" />
+          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
+          <zeebe:output source="=context merge([previousWorkerOutputs, { transformationResult: workerOutputData.transformationResult }])" target="workerOutputData" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -51,7 +53,8 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payload: workerOutputData.transformationResult.transformedPayload.notification }" target="workerConfig" />
-          <zeebe:output source="=workerOutputData.notification" target="workerOutputData.notification" />
+          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
+          <zeebe:output source="=context merge([previousWorkerOutputs, { notification: workerOutputData.notification }])" target="workerOutputData" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>

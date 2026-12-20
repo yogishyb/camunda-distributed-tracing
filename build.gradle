@@ -110,6 +110,7 @@ project(':StarterService') {
         runtimeOnly 'org.flywaydb:flyway-database-postgresql'
         runtimeOnly 'org.postgresql:postgresql'
         testImplementation 'org.springframework.kafka:spring-kafka-test'
+        testImplementation('org.camunda.feel:feel-engine:1.22.1:scala-shaded') { transitive = false }
         testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
         implementation 'org.springframework.boot:spring-boot-starter-validation'
         implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
