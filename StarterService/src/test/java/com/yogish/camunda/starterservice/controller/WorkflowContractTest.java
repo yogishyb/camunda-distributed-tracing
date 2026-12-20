@@ -142,13 +142,13 @@ class WorkflowContractTest {
                 if (payment) {
                     Element snapshot = (Element) inputs.item(inputs.getLength() - 1);
                     assertEquals("previousWorkerOutputs", snapshot.getAttribute("target"));
-                    assertEquals("=workerOutputData", snapshot.getAttribute("source"));
-                    assertEquals("workerOutputData", output.getAttribute("target"));
+                    assertEquals("=workerResult", snapshot.getAttribute("source"));
+                    assertEquals("workerResult", output.getAttribute("target"));
                     assertEquals("=context merge([previousWorkerOutputs, { " + name
-                            + ": workerOutputData." + name + " }])", output.getAttribute("source"));
+                            + ": workerResult." + name + " }])", output.getAttribute("source"));
                 } else {
-                    assertEquals("=workerOutputData." + name, output.getAttribute("source"));
-                    assertEquals("workerOutputData." + name, output.getAttribute("target"));
+                    assertEquals("=workerResult." + name, output.getAttribute("source"));
+                    assertEquals("workerResult." + name, output.getAttribute("target"));
                 }
                 assertTrue(targets.add(name));
                 int configCount = inputs.getLength() - (payment ? 1 : 0);

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda" exporter="Camunda Modeler" exporterVersion="5.52.0">
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="https://yogish.dev/camunda" exporter="Camunda Modeler" exporterVersion="5.52.0">
   <process id="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW" name="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW" isExecutable="true">
     <startEvent id="Start" name="">
       <extensionElements>
@@ -21,29 +21,27 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ &#10;payloadToValidate: MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload,&#10;dmnLookupParameters: { &#10;   claim: from json(payloadToValidate),&#10;   lookup:{&#10;     clientCode: claim.metadata.clientCode, &#10;     schemaId: claim.metadata.schemaId&#10;   } &#10; }.lookup&#10;}&#10;  " target="workerConfig" />
-          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
-          <zeebe:output source="=context merge([previousWorkerOutputs, { validationResult: workerOutputData.validationResult }])" target="workerOutputData" />
+          <zeebe:output source="=workerResult.validationResult" target="workerOutputData.validationResult" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
-      <outgoing>F1</outgoing>
+      <outgoing>Flow_12uzbbe</outgoing>
     </serviceTask>
-    <serviceTask id="Transform" name="transform to mail template">
+    <serviceTask id="Transform" name="transform to json">
       <extensionElements>
         <zeebe:taskDefinition type="data-transformer" retries="3" />
         <zeebe:taskHeaders>
           <zeebe:header key="workerOutputKeyName" value="transformationResult" />
           <zeebe:header key="mappingName" value="payment-to-notification" />
           <zeebe:header key="mappingVersion" value="2" />
-          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload &#10;let p = if (is-string($raw)) from-json($raw) else $raw &#10;&#10;{&#10;&#34;id&#34;: $p.paymentId, &#10;&#34;recipient&#34;: $p.beneficiary.name, &#10;&#34;amount&#34;: $p.amount, &#10;&#34;currency&#34;: uppercase($p.currency), &#10;&#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name&#10;}" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
-          <zeebe:output source="=context merge([previousWorkerOutputs, { transformationResult: workerOutputData.transformationResult }])" target="workerOutputData" />
+          <zeebe:output source="=workerResult.transformationResult" target="workerOutputData.transformationResult" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
-      <outgoing>F2</outgoing>
+      <outgoing>Flow_14uttlj</outgoing>
     </serviceTask>
     <serviceTask id="Notify" name="send request initiated mail notification">
       <extensionElements>
@@ -52,57 +50,120 @@
           <zeebe:header key="workerOutputKeyName" value="notification" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payload: workerOutputData.transformationResult.transformedPayload.notification }" target="workerConfig" />
-          <zeebe:input source="=workerOutputData" target="previousWorkerOutputs" />
-          <zeebe:output source="=context merge([previousWorkerOutputs, { notification: workerOutputData.notification }])" target="workerOutputData" />
+          <zeebe:input source="={ &#10;  parsed : from json(MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload),&#10;  res:{&#10;    body: workerOutputData.transformationResult.transformedPayload.htmlBody,&#10;    to: parsed.metadata.clientMail,&#10;    subject:parsed.paymentId  + &#34; Payment init request received successfully&#34;&#10;  }&#10;&#10;}.res" target="workerConfig" />
+          <zeebe:output source="=workerResult.notification" target="workerOutputData.notificationResult" />
         </zeebe:ioMapping>
       </extensionElements>
-      <incoming>F2</incoming>
+      <incoming>Flow_03bf1ej</incoming>
       <outgoing>F3</outgoing>
     </serviceTask>
     <endEvent id="Done" name="">
       <incoming>F3</incoming>
     </endEvent>
     <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate" />
-    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Transform" />
-    <sequenceFlow id="F2" sourceRef="Transform" targetRef="Notify" />
+    <sequenceFlow id="F1" sourceRef="Gateway_18k8yjm" targetRef="Transform">
+      <conditionExpression xsi:type="tFormalExpression">=false</conditionExpression>
+    </sequenceFlow>
     <sequenceFlow id="F3" sourceRef="Notify" targetRef="Done" />
+    <serviceTask id="Activity_1gr53it" name="transform to mail html">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputKeyName" value="transformationResult" />
+          <zeebe:header key="mappingName" value="payment-to-notification" />
+          <zeebe:header key="mappingVersion" value="2" />
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload&#10;let p = if (is-string($raw)) from-json($raw) else $raw&#10;&#10;let id = string($p.paymentId)&#10;let name = string($p.beneficiary.name)&#10;let amount = string($p.amount)&#10;let currency = uppercase($p.currency)&#10;&#10;{&#10;  &#34;id&#34;: $p.paymentId,&#10;  &#34;recipient&#34;: $p.beneficiary.name,&#10;  &#34;amount&#34;: $p.amount,&#10;  &#34;currency&#34;: $currency,&#10;  &#34;notification&#34;: &#34;Payment &#34; + $id + &#34; for &#34; + $name,&#10;&#10;  &#34;subject&#34;: &#34;Payment Notification - &#34; + $id,&#10;&#10;  &#34;htmlBody&#34;:&#10;    &#34;&#60;html&#62;&#34; +&#10;    &#34;&#60;body style=&#39;font-family:Arial;background:#f4f6f8;padding:24px;&#39;&#62;&#34; +&#10;&#10;    &#34;&#60;div style=&#39;max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden;&#39;&#62;&#34; +&#10;&#10;    &#34;&#60;div style=&#39;background:#17365D;color:white;padding:24px;&#39;&#62;&#34; +&#10;      &#34;&#60;h2&#62;Payment Notification&#60;/h2&#62;&#34; +&#10;    &#34;&#60;/div&#62;&#34; +&#10;&#10;    &#34;&#60;div style=&#39;padding:24px;&#39;&#62;&#34; +&#10;&#10;      &#34;&#60;p&#62;Dear &#34; + $name + &#34;,&#60;/p&#62;&#34; +&#10;      &#34;&#60;p&#62;A payment has been initiated with the following details:&#60;/p&#62;&#34; +&#10;&#10;      &#34;&#60;table style=&#39;width:100%;border-collapse:collapse;&#39;&#62;&#34; +&#10;&#10;        &#34;&#60;tr&#62;&#60;td style=&#39;padding:12px;background:#f4f6f8;&#39;&#62;Payment ID&#60;/td&#62;&#34; +&#10;        &#34;&#60;td style=&#39;padding:12px;&#39;&#62;&#34; + $id + &#34;&#60;/td&#62;&#60;/tr&#62;&#34; +&#10;&#10;        &#34;&#60;tr&#62;&#60;td style=&#39;padding:12px;background:#f4f6f8;&#39;&#62;Beneficiary&#60;/td&#62;&#34; +&#10;        &#34;&#60;td style=&#39;padding:12px;&#39;&#62;&#34; + $name + &#34;&#60;/td&#62;&#60;/tr&#62;&#34; +&#10;&#10;        &#34;&#60;tr&#62;&#60;td style=&#39;padding:12px;background:#f4f6f8;&#39;&#62;Amount&#60;/td&#62;&#34; +&#10;        &#34;&#60;td style=&#39;padding:12px;&#39;&#62;&#34; + $currency + &#34; &#34; + $amount + &#34;&#60;/td&#62;&#60;/tr&#62;&#34; +&#10;&#10;      &#34;&#60;/table&#62;&#34; +&#10;&#10;      &#34;&#60;p&#62;Regards,&#60;br&#62;Payment Processing Team&#60;/p&#62;&#34; +&#10;&#10;    &#34;&#60;/div&#62;&#34; +&#10;&#10;    &#34;&#60;div style=&#39;background:#eef2f6;padding:16px;text-align:center;color:#666;font-size:12px;&#39;&#62;&#34; +&#10;      &#34;This is an automated notification. Please do not reply.&#34; +&#10;    &#34;&#60;/div&#62;&#34; +&#10;&#10;    &#34;&#60;/div&#62;&#60;/body&#62;&#60;/html&#62;&#34;&#10;}" />
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:output source="=workerResult.transformationResult" target="workerOutputData.transformationResult" />
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>Flow_0dqcugx</incoming>
+      <outgoing>Flow_0c3cboc</outgoing>
+    </serviceTask>
+    <exclusiveGateway id="Gateway_18k8yjm" default="Flow_0dqcugx">
+      <incoming>Flow_12uzbbe</incoming>
+      <outgoing>F1</outgoing>
+      <outgoing>Flow_0dqcugx</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="Flow_12uzbbe" sourceRef="Validate" targetRef="Gateway_18k8yjm" />
+    <exclusiveGateway id="Gateway_0f2h1y8">
+      <incoming>Flow_14uttlj</incoming>
+      <incoming>Flow_0c3cboc</incoming>
+      <outgoing>Flow_03bf1ej</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="Flow_14uttlj" sourceRef="Transform" targetRef="Gateway_0f2h1y8" />
+    <sequenceFlow id="Flow_03bf1ej" sourceRef="Gateway_0f2h1y8" targetRef="Notify" />
+    <sequenceFlow id="Flow_0dqcugx" sourceRef="Gateway_18k8yjm" targetRef="Activity_1gr53it" />
+    <sequenceFlow id="Flow_0c3cboc" sourceRef="Activity_1gr53it" targetRef="Gateway_0f2h1y8" />
   </process>
   <bpmndi:BPMNDiagram id="diagram">
     <bpmndi:BPMNPlane id="plane" bpmnElement="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW">
       <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
-        <dc:Bounds x="152" y="142" width="36" height="36" />
+        <dc:Bounds x="152" y="192" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
-        <dc:Bounds x="270" y="122" width="120" height="76" />
-        <bpmndi:BPMNLabel />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Transform_di" bpmnElement="Transform">
-        <dc:Bounds x="460" y="122" width="120" height="76" />
-        <bpmndi:BPMNLabel />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Notify_di" bpmnElement="Notify">
-        <dc:Bounds x="640" y="122" width="120" height="76" />
+        <dc:Bounds x="270" y="172" width="120" height="76" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
-        <dc:Bounds x="842" y="142" width="36" height="36" />
+        <dc:Bounds x="1102" y="192" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_18k8yjm_di" bpmnElement="Gateway_18k8yjm" isMarkerVisible="true">
+        <dc:Bounds x="445" y="185" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Transform_di" bpmnElement="Transform">
+        <dc:Bounds x="560" y="82" width="120" height="76" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_06oecey" bpmnElement="Activity_1gr53it">
+        <dc:Bounds x="560" y="282" width="120" height="76" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0f2h1y8_di" bpmnElement="Gateway_0f2h1y8" isMarkerVisible="true">
+        <dc:Bounds x="795" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Notify_di" bpmnElement="Notify">
+        <dc:Bounds x="900" y="182" width="120" height="76" />
+        <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
-        <di:waypoint x="188" y="160" />
-        <di:waypoint x="270" y="160" />
+        <di:waypoint x="188" y="210" />
+        <di:waypoint x="270" y="210" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
-        <di:waypoint x="390" y="160" />
-        <di:waypoint x="460" y="160" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Edge2" bpmnElement="F2">
-        <di:waypoint x="580" y="160" />
-        <di:waypoint x="640" y="160" />
+      <bpmndi:BPMNEdge id="Flow_12uzbbe_di" bpmnElement="Flow_12uzbbe">
+        <di:waypoint x="390" y="210" />
+        <di:waypoint x="445" y="210" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge3" bpmnElement="F3">
-        <di:waypoint x="760" y="160" />
-        <di:waypoint x="842" y="160" />
+        <di:waypoint x="1020" y="220" />
+        <di:waypoint x="1061" y="220" />
+        <di:waypoint x="1061" y="210" />
+        <di:waypoint x="1102" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
+        <di:waypoint x="470" y="185" />
+        <di:waypoint x="470" y="120" />
+        <di:waypoint x="560" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0dqcugx_di" bpmnElement="Flow_0dqcugx">
+        <di:waypoint x="470" y="235" />
+        <di:waypoint x="470" y="300" />
+        <di:waypoint x="560" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_14uttlj_di" bpmnElement="Flow_14uttlj">
+        <di:waypoint x="680" y="120" />
+        <di:waypoint x="820" y="120" />
+        <di:waypoint x="820" y="195" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0c3cboc_di" bpmnElement="Flow_0c3cboc">
+        <di:waypoint x="680" y="320" />
+        <di:waypoint x="820" y="320" />
+        <di:waypoint x="820" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_03bf1ej_di" bpmnElement="Flow_03bf1ej">
+        <di:waypoint x="845" y="220" />
+        <di:waypoint x="900" y="220" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

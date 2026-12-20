@@ -33,7 +33,7 @@ public class DataTransformerWorker extends AbstractJobHandler<TransformationInpu
             if (!(root instanceof ObjectNode state)) {
                 throw new NonRetryableJobException("Expected a workflow object");
             }
-            state.retain("workflowContext", "MESSAGES_DATA", "workerOutputData", "decisions");
+            state.retain("workflowContext", "MESSAGES_DATA", "workerResult", "decisions");
             return new TransformationInput(state);
         } catch (JsonProcessingException invalid) {
             throw new NonRetryableJobException("Invalid workflow JSON");

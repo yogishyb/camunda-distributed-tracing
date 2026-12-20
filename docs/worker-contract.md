@@ -10,7 +10,7 @@ The workflow uses four logical namespaces. They are separate Zeebe variables. Th
 |---|---|---|
 | `workflowContext` | W3C trace context and optional originating profile identity | StarterService and the start event |
 | `MESSAGES_DATA` | Original messages indexed by message name | Start and intermediate event output mappings |
-| `workerOutputData` | Results indexed by worker output name | Service task output mappings |
+| `workerResult` | Results indexed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | A workflow mapping or future extractor |
 
 ### Claim state after successful validation
@@ -190,7 +190,7 @@ On success the worker returns `ValidationOutput(true, "JSON")`. The handler send
 
 In Modeler, set **Outputs** to `=workerOutputData.validation` → `workerOutputData.validation`. A gateway can now evaluate `=workerOutputData.validation.valid`.
 
-The header determines the key inside `workerOutputData`. The BPMN output determines where the value persists. A missing or blank alias falls back to a normalized job type and element ID. For example, `data-transformer` with element ID `B` produces `data_transformer_B`. Use unique targets for parallel branches.
+The header determines the key inside `workerResult`. The BPMN output determines where the value persists. A missing or blank alias falls back to a normalized job type and element ID. For example, `data-transformer` with element ID `B` produces `data_transformer_B`. Use unique targets for parallel branches.
 
 ## 4. Other workers
 

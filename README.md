@@ -296,3 +296,32 @@ For a future designer, store versioned source and target message definitions wit
 schemas and sample values. Pin both revisions in each mapping record. Resolve
 the exact mapping by tenant, name and version when the inline expression is absent.
 Keep inline expressions for existing deployments and use the same evaluator for preview.
+
+
+
+
+process vars                             workerResult
+workerOutputData.validationResult <= workerOutputData.validationResult
+this will override workerOutputData because f variabke shadowing any workerOutputdata.<any>
+
+ex
+workerOutputData:{
+  transformationResult:{}
+}
+will become 
+
+workerOutputData:{
+   validationResult:{}
+}
+
+so  we return worker reuskt under 'workerResult' with below output mappings
+
+workerOutputData.validationResult <= workerResult.validationResult
+
+prpocess variables becomes
+
+workerOutputData:{
+  transformationResult:{}
+  validationResult:{}
+ 
+}

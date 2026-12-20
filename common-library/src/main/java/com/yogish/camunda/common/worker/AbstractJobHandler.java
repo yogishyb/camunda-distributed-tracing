@@ -56,6 +56,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     @Override
     public final void handle(JobClient client, ActivatedJob job) {
+        log.info("Received Job");
         JobVariables variables;
         try {
             variables = job.getVariablesAsType(JobVariables.class);
@@ -87,12 +88,15 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     /** Workers may opt into a different input contract while keeping completion and tracing shared. */
     protected I readInput(ActivatedJob job, JobVariables variables, WorkerContext context) {
+        log.info("readInput variables \n{}",variables );
+
         if (variables == null || variables.workerConfig() == null || !variables.workerConfig().isObject()) {
             throw new NonRetryableJobException("Missing workerConfig mapping");
         }
         try {
             return MAPPER.treeToValue(variables.workerConfig(), inputType);
         } catch (JsonProcessingException invalidInput) {
+            log.error("worker config parse error",invalidInput);
             throw new NonRetryableJobException("Invalid workerConfig mapping");
         }
     }

@@ -50,10 +50,10 @@ class PaymentOutputTest {
                 // Combined output mapping mode builds a fresh document from the declared targets.
                 String target = output.getAttribute("target");
                 Object value = evaluate(output, scope);
-                if (target.equals("workerOutputData")) {
+                if (target.equals("workerResult")) {
                     processOutputs = value;
                 } else {
-                    assertEquals("workerOutputData." + aliases[i], target);
+                    assertEquals("workerResult." + aliases[i], target);
                     processOutputs = Map.of(aliases[i], value);
                 }
                 expected.put(aliases[i], results[i]);

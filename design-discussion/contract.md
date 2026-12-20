@@ -54,7 +54,7 @@ StarterService sends a single-entry map named `connectionProfileInboundMessage` 
 |---|---|---|
 | Profile start | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | Start | `=workflowContext` | `workflowContext` |
-| Start, optional | `={}` | `workerOutputData` |
+| Start, optional | `={}` | `workerResult` |
 | Start, optional | `={}` | `decisions` |
 | Sequential message catch | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 

@@ -100,7 +100,7 @@ class RootMappingTest {
             JsonNode message = json.readTree(fixture(name + ".json")).required("incomingMessage");
             messages.set(slots.get(name), message);
         }
-        state.putObject("workerOutputData").putObject("validation").put("valid", true);
+        state.putObject("workerResult").putObject("validation").put("valid", true);
         execute(state, headers);
         completed(json.readTree("""
                 {"transactionId":"PAY-000001","amount":1250.75,"approval":"APPROVED",

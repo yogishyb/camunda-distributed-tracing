@@ -94,7 +94,7 @@ In Modeler configure these start outputs. The first assignment copies the entire
 |---|---|
 | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | `=workflowContext` | `workflowContext` |
-| `={}` | `workerOutputData` |
+| `={}` | `workerResult` |
 | `={}` | `decisions` |
 
 Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. HTTP profiles use the same map. Check the selected message key and the transport-specific fields used by downstream tasks.

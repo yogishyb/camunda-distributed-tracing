@@ -45,7 +45,7 @@ Select the start event and add these entries under **Outputs**.
 |---|---|
 | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | `=workflowContext` | `workflowContext` |
-| `={}` | `workerOutputData` |
+| `={}` | `workerResult` |
 | `={}` | `decisions` |
 
 Use the name of the linked message definition as the key expected by downstream expressions, such as `paymentReceived` or `CLAIM_RECEIVED_MESSAGE`.
@@ -148,11 +148,11 @@ See the [claim process state and worker contract](worker-contract.md) for the ex
 |---|---|---|
 | `workflowContext` | Original trace context | StarterService and start event |
 | `MESSAGES_DATA` | Named inbound message envelopes | Start and catch event outputs |
-| `workerOutputData` | Results keyed by worker output name | Service task output mappings |
+| `workerResult` | Results keyed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | Initialized at start, future extractor |
 | `connectionProfileInboundMessage` | Input to an event | StarterService |
 | `workerConfig` | Task-local configuration for workers such as the validator | Task input mapping |
-| `workerOutputData` | Named worker completion result | Shared job handler |
+| `workerResult` | Named worker completion result | Shared job handler |
 
 Direct creation can leave `connectionProfileInboundMessage` at process scope. Downstream tasks should read the named slot. The transformer exposes only the four standard roots.
 
