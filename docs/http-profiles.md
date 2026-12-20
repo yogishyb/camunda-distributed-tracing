@@ -1,6 +1,6 @@
 # HTTP connection profiles
 
-StarterService applies Flyway V2 to PostgreSQL on startup. No business routes are seeded. Configure them once in [HTTP profiles](http://127.0.0.1:8080/start-service/#http). Kafka profiles use their existing listeners and database rows.
+StarterService applies Flyway migrations, including V2 for HTTP profiles, to PostgreSQL on startup. No business routes are seeded. Configure them once in [HTTP profiles](http://127.0.0.1:8080/start-service/#http). Kafka profiles use their existing listeners and database rows.
 
 1. Create a **Message definition** with a name, version and JSON sample. For Zeebe messages the name must exactly match the BPMN subscription.
 2. Choose **HTTP profiles → New profile**. Pick a URL-safe name, action and definition. For direct starts enter the BPMN process ID. Leave the version empty to use the latest deployment.

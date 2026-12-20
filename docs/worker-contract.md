@@ -1,5 +1,7 @@
 # Process variables and worker contract
 
+For the current payment workflow, use the [payment walkthrough](payment-initiation.md). The claim model below illustrates the input side. Its older output mapping still reads `workerOutputData.validation`. Use `workerResult.validation` as the completion source when adapting that model.
+
 Follow one Kafka record through [CLAIM_VALIDATION_WF](../CamundaModeler/BPMN/claim-validation.bpmn). The examples use the same claim throughout. IDs, timestamps and trace values are illustrative.
 
 ## Process variable structure
@@ -10,7 +12,7 @@ The workflow uses four logical namespaces. They are separate Zeebe variables. Th
 |---|---|---|
 | `workflowContext` | W3C trace context and optional originating profile identity | StarterService and the start event |
 | `MESSAGES_DATA` | Original messages indexed by message name | Start and intermediate event output mappings |
-| `workerResult` | Results indexed by worker output name | Service task output mappings |
+| `workerOutputData` | Results indexed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | A workflow mapping or future extractor |
 
 ### Claim state after successful validation
@@ -179,7 +181,7 @@ On success the worker returns `ValidationOutput(true, "JSON")`. The handler send
 
 ```json
 {
-  "workerOutputData": {
+  "workerResult": {
     "validation": {
       "valid": true,
       "schemaType": "JSON"
@@ -188,7 +190,7 @@ On success the worker returns `ValidationOutput(true, "JSON")`. The handler send
 }
 ```
 
-In Modeler, set **Outputs** to `=workerOutputData.validation` → `workerOutputData.validation`. A gateway can now evaluate `=workerOutputData.validation.valid`.
+In Modeler, set **Outputs** to `=workerResult.validation` → `workerOutputData.validation`. A gateway can now evaluate `=workerOutputData.validation.valid`.
 
 The header determines the key inside `workerResult`. The BPMN output determines where the value persists. A missing or blank alias falls back to a normalized job type and element ID. For example, `data-transformer` with element ID `B` produces `data_transformer_B`. Use unique targets for parallel branches.
 
@@ -197,8 +199,8 @@ The header determines the key inside `workerResult`. The BPMN output determines 
 | Job type | Input | Output in the payment example |
 |---|---|---|
 | `data-validator` | `workerConfig.payloadToValidate` and `workerConfig.dmnLookupParameters` | `workerOutputData.validation.valid` and `schemaType` |
-| `data-transformer` | Reads the four workflow roots directly when present. Requires headers `mappingName`, `mappingVersion` and `mappingExpression` | `workerOutputData.transformation.transformedPayload` |
-| `mail-notification` | `workerConfig.payload` from the transformed notification text | `workerOutputData.notification.status` equals `SIMULATED` |
+| `data-transformer` | Reads the activation JSON. See the [JSLT input scope](transformer.md). Requires headers `mappingName`, `mappingVersion` and `mappingExpression` | `workerOutputData.transformation.transformedPayload` |
+| `mail-notification` | `workerConfig.to`, `subject` and `body` | `workerOutputData.notificationResult.status` equals `SIMULATED` after a real SMTP call |
 
 The transformer executes JSLT. See the [mapping guide](transformer.md) and [multi-message JSON example](Camunda_Workflow_JSON_Structure.md).
 

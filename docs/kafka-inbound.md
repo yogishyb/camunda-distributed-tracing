@@ -6,10 +6,10 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 
 1. From the repository root run `docker compose -f Infrastructure/docker-compose.yml up -d`. Wait for Kafka, PostgreSQL and Camunda to be ready. For a UI-only session use `docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat` and leave profiles inactive.
 2. Deploy [kafka-intake.bpmn](../CamundaModeler/BPMN/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
-3. Run `./gradlew :StarterService:bootRun` with Java 21. The default local profile connects to PostgreSQL on port 5433. Flyway applies [V1](../StarterService/src/main/resources/db/migration/V1__inbound_profiles.sql) before profiles are restored. PostgreSQL is now required for StarterService.
+3. Run `./gradlew :StarterService:bootRun` with Java 21. The default local profile connects to PostgreSQL on port 5433. Flyway applies the [profile and instance migrations](../StarterService/src/main/resources/db/migration) before profiles are restored. PostgreSQL is now required for StarterService.
 4. In [Kafbat](http://localhost:8085) create topic `claims` with one partition and replication factor 1. Kafbat handles administration and publishing.
 5. Open [Workflow console](http://127.0.0.1:8080/start-service/). Choose **Message definitions → New definition**. Name it `CLAIM_RECEIVED`, version 1, and enter `{"claimId":"C001"}` as the sample. Samples are documentation, not validators. Use synthetic data.
-6. In **Connection profiles → New profile** choose the following values. Save and activate. Wait for **Listening**.
+6. In **Kafka profiles → New profile** choose the following values. Save and activate. Wait for **Listening**.
 
 | Field | Example |
 |---|---|

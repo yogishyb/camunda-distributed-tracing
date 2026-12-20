@@ -1,5 +1,7 @@
 # Camunda 8 workflow JSON and ingestion contract
 
+> **Version note** — Use the [payment initiation workflow](payment-initiation.md) for a current end-to-end example. Older settlement and claim models illustrate individual concepts. Check their output sources against `workerResult` before deployment. The transformer currently exposes `workerResult` instead of persisted `workerOutputData` to JSLT, so examples reading prior worker results need adaptation. The mail worker takes `to`, `subject` and `body` and calls SMTP.
+
 **StarterService supplies the message. The BPMN event decides where to store it.** Each worker returns its own result, and a task output mapping places that result in the workflow.
 
 This example follows payment PAY001 from ingestion through an external validation callback. The callback and decision values are illustrative. The repository’s payment-events example uses approval and settlement callbacks.
@@ -45,7 +47,7 @@ Select the start event and add these entries under **Outputs**.
 |---|---|
 | `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | `=workflowContext` | `workflowContext` |
-| `={}` | `workerResult` |
+| `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
 Use the name of the linked message definition as the key expected by downstream expressions, such as `paymentReceived` or `CLAIM_RECEIVED_MESSAGE`.
@@ -148,7 +150,7 @@ See the [claim process state and worker contract](worker-contract.md) for the ex
 |---|---|---|
 | `workflowContext` | Original trace context | StarterService and start event |
 | `MESSAGES_DATA` | Named inbound message envelopes | Start and catch event outputs |
-| `workerResult` | Results keyed by worker output name | Service task output mappings |
+| `workerOutputData` | Results keyed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | Initialized at start, future extractor |
 | `connectionProfileInboundMessage` | Input to an event | StarterService |
 | `workerConfig` | Task-local configuration for workers such as the validator | Task input mapping |
@@ -186,7 +188,7 @@ else {
 }
 ```
 
-Map `=workerOutputData.transformation` to `workerOutputData.transformation`. The worker wraps the JSLT output in `transformedPayload`. A downstream task reads `workerOutputData.transformation.transformedPayload`. Separate output targets keep parallel branches from replacing each other’s results.
+Map `=workerResult.transformation` to `workerOutputData.transformation`. The worker wraps the JSLT output in `transformedPayload`. A downstream task reads `workerOutputData.transformation.transformedPayload`. Test both completion orders for parallel branches.
 
 ## 6. Verify the workflow
 
@@ -195,4 +197,4 @@ Map `=workerOutputData.transformation` to `workerOutputData.transformation`. The
 - After transformation, verify that the result contains PAY001, amount 150000, status APPROVED and risk score 25.
 - Deploy updated models and starter together. Existing subscriptions expecting the older envelope need a migration plan.
 
-[Repository contract](https://github.com/yogishyb/camunda-distributed-tracing/blob/feature/kafka-inbound-profiles/design-discussion/contract.md) · [Payment BPMN](https://github.com/yogishyb/camunda-distributed-tracing/blob/feature/kafka-inbound-profiles/processes/payment-events.bpmn)
+[Repository contract](../design-discussion/contract.md)

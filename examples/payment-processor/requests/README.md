@@ -1,5 +1,7 @@
 # End-to-end test scenarios
 
+> **Version note** — Use the [payment initiation workflow](../../../docs/payment-initiation.md) for a current end-to-end example. Older settlement and claim models illustrate individual concepts. Check their output sources against `workerResult` before deployment. The transformer currently exposes `workerResult` instead of persisted `workerOutputData` to JSLT, so examples reading prior worker results need adaptation. The mail worker takes `to`, `subject` and `body` and calls SMTP.
+
 These files are HTTP request envelopes. For multipart uploads, use the [business file examples](../../../README.md#start-from-a-business-file).
 
 From the repository root, start the local infrastructure and four services as described in the [project guide](../../../README.md). Deploy the four BPMN files in processes and both DMN files in examples/payment-processor using Camunda Modeler. These commands target the local Spring profile. No sample deploys itself.

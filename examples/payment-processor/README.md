@@ -1,5 +1,7 @@
 # Payment processor schema validation
 
+> **Version note** — Use the [payment initiation workflow](../../docs/payment-initiation.md) for a current end-to-end example. Older settlement and claim models illustrate individual concepts. Check their output sources against `workerResult` before deployment. The transformer currently exposes `workerResult` instead of persisted `workerOutputData` to JSLT, so examples reading prior worker results need adaptation. The mail worker takes `to`, `subject` and `body` and calls SMTP.
+
 ## 1. Register the schema in a DMN decision
 
 Open [payment-schema-registry.dmn](../../CamundaModeler/DMN/payment-schema-registry.dmn) in Camunda Modeler, or create a decision table manually.

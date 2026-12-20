@@ -1,5 +1,7 @@
 # Data Transformer | From one payload to a complete payment
 
+> **Version note** — Use the [payment initiation workflow](payment-initiation.md) for a current end-to-end example. Older settlement and claim models illustrate individual concepts. Check their output sources against `workerResult` before deployment. The transformer currently exposes `workerResult` instead of persisted `workerOutputData` to JSLT, so examples reading prior worker results need adaptation. The mail worker takes `to`, `subject` and `body` and calls SMTP.
+
 ## The interview version
 
 > I started with a Zeebe worker that uppercased a string to prove job activation and completion. I moved the transformation rules into JSLT so a workflow author could change the target JSON without releasing Java code. The next requirement changed the design. A payment arrived first, approval and settlement arrived later, and the outgoing message needed fields from all three plus a validator result. Our FEEL input selected just the payment. The missing data was a consequence of that choice.
@@ -34,9 +36,9 @@ flowchart TD
 
 1. The start and catch events persist the incoming envelope in separate MESSAGES_DATA slots. The payment ID correlates callbacks. The workflow waits for both events before scheduling Transform. The transformer never waits or queries for messages.
 2. AbstractJobHandler restores tracing. The validator and notification worker require workerConfig. DataTransformerWorker always reads the workflow root.
-3. The transformer reads the activation JSON and retains workflowContext, MESSAGES_DATA, workerOutputData and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
+3. The transformer reads the activation JSON and retains workflowContext, MESSAGES_DATA, workerResult and decisions when present. Unrelated roots and task locals are excluded. There is no extra wrapper. workflowContext currently contains traceContext. The business payment ID lives in the message.
 4. WorkflowMapping resolves the three inline headers, compiles JSLT with imports disabled and applies it. A let binding is local to this evaluation. It writes no process variables. The helper parses only selected serialized payloads, preserving ordinary strings such as account numbers.
-5. The worker completes with workerOutputData.transformation.transformedPayload. The BPMN output mapping persists one named entry. Notify receives only its notification string. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
+5. The worker completes with workerResult.transformation.transformedPayload. The BPMN output mapping persists one named entry. The older BPMN passes only notification text. The current SMTP worker requires recipient, subject and body. Use distinct output targets for parallel branches and a join before reading both. Concurrent writes to the same target still conflict.
 
 ## Configure Camunda Modeler
 
@@ -55,8 +57,8 @@ Do not prefix JSLT with an equals sign. The BPMN stores the expression inline. T
 |---|---|---|
 | Approval catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
 | Settlement catch output | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | MESSAGES_DATA |
-| Transform output | `=workerOutputData.transformation` | workerOutputData.transformation |
-| Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
+| Transform output | `=workerResult.transformation` | workerOutputData.transformation |
+| Legacy Notify input | `={ payload: workerOutputData.transformation.transformedPayload.notification }` | workerConfig |
 
 Keep the output alias aligned with the FEEL source. This change breaks old payload-only mappings. Drain existing instances or migrate them before switching workers. Update all expressions to start at the workflow root, remove transformer inputs and deploy the revised BPMN.
 

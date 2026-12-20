@@ -1,5 +1,7 @@
 # Design discussion
 
+For the current implementation, see [runtime architecture](../docs/architecture.md) and the [payment pipeline](../docs/payment-initiation.md). The diagrams below also cover earlier design decisions.
+
 [Visual guide](index.html) · [POJOs and FEEL mappings](contract.md) · [Requests and expected results](../examples/payment-processor/requests/README.md)
 
 Download index.html and open it locally for offline previews. The optional Mermaid renderer loads from a CDN. GitHub renders the Mermaid diagrams below.
@@ -113,17 +115,17 @@ flowchart TD
   style permanent fill:#FCE8E6,stroke:#A7443C,color:#17253A
   transient["Transient failure<br/>decrement retry budget"]
   style transient fill:#FCE8E6,stroke:#A7443C,color:#17253A
-  end["Close scope / end span"]
-  style end fill:#E5EEF9,stroke:#34629A,color:#17253A
+  finish["Close scope / end span"]
+  style finish fill:#E5EEF9,stroke:#34629A,color:#17253A
   job --> restore
   restore --> work
   work --> decision
   decision -->|"success"| complete
   decision -->|"nonretryable"| permanent
   decision -->|"exception"| transient
-  complete --> end
-  permanent --> end
-  transient --> end
+  complete --> finish
+  permanent --> finish
+  transient --> finish
 ```
 
 ### Four root variables
@@ -159,7 +161,7 @@ flowchart TD
   B["Read typed job variables"]
   C["Restore trace and resolve output name"]
   D["Execute typed doWork"]
-  E["Return result.validation"]
+  E["Return workerResult.validation"]
   F["BPMN maps workerOutputData.validation"]
   A --> B
   B --> C
