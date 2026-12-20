@@ -21,7 +21,7 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 | BPMN process ID | kafka-intake |
 | Workflow version | Leave empty for latest, or enter a deployed positive version |
 
-7. Publish `{"claimId":"C001"}` as UTF-8 text to claims in Kafbat. Optionally add a tenantId header containing ACME. In Operate, find the completed kafka-intake instance and inspect `MessagesData.CLAIM_RECEIVED.payload`. Deactivate the profile to stop consumption. A record already in flight may finish.
+7. Publish `{"claimId":"C001"}` as UTF-8 text to claims in Kafbat. Optionally add a tenantId header containing ACME. In Operate, find the completed kafka-intake instance and inspect `MESSAGES_DATA.CLAIM_RECEIVED.payload`. Deactivate the profile to stop consumption. A record already in flight may finish.
 
 ## Message contract
 
@@ -56,14 +56,14 @@ In Modeler configure these start outputs. The first assignment copies the entire
 
 | Source | Target |
 |---|---|
-| `=connectionProfileInboundMessage` | `MessagesData` |
+| `=connectionProfileInboundMessage` | `MESSAGES_DATA` |
 | `=workflowContext` | `workflowContext` |
 | `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
-The case of `MessagesData` matters. The transformer exposes this name and the existing HTTP `messageData` name. For Kafka, a JSLT example is `from-json(.MessagesData.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. Existing HTTP workflows use a different start envelope. Do not point a Kafka profile at an unchanged HTTP model.
+Kafka and HTTP workflows share the case-sensitive `MESSAGES_DATA` root. For Kafka, a JSLT example is `from-json(.MESSAGES_DATA.CLAIM_RECEIVED.payload).claimId`. Kafka headers are strings. Convert numeric values in FEEL for numeric DMN inputs. Existing HTTP workflows use a different start envelope. Do not point a Kafka profile at an unchanged HTTP model.
 
-For a future **sequential intermediate catch** carrying this same envelope, use `=context merge([MessagesData, connectionProfileInboundMessage])` targeting `MessagesData`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MessagesData.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
+For a future **sequential intermediate catch** carrying this same envelope, use `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` targeting `MESSAGES_DATA`. Direct assignment replaces the entire map. A merge preserves unrelated entries and replaces a repeated name as one unit. Do not initialize other namespaces again. For a known fixed name use a nested target such as `MESSAGES_DATA.APPROVAL` with source `=connectionProfileInboundMessage.APPROVAL`. Do not rely on read-modify-write merges across concurrent scopes. This release implements starts only.
 
 ## Runtime and operations
 

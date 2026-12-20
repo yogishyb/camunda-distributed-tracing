@@ -32,6 +32,17 @@ class WorkflowContractTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void workflowStateUsesTheCanonicalMessageRoot() throws Exception {
+        var state = new WorkflowVariables(new WorkflowContext(null), java.util.Map.of(),
+                java.util.Map.of(), java.util.Map.of());
+        String encoded = zeebe.toJson(state);
+        var root = mapper.readTree(encoded);
+        assertEquals(4, root.size());
+        assertTrue(root.required("MESSAGES_DATA").isObject());
+        assertEquals(state, zeebe.fromJson(encoded, WorkflowVariables.class));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"start", "parallel", "claim", "unknown-schema"})
     void directStartsSendOnlyIngestionAndContext(String fixture) throws Exception {
@@ -81,7 +92,7 @@ class WorkflowContractTest {
                     "http://camunda.org/schema/zeebe/1.0", "output");
             String slot = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
             var expected = new java.util.HashMap<String, String>();
-            expected.put("messageData." + slot, "=ingestionMessage");
+            expected.put("MESSAGES_DATA." + slot, "=ingestionMessage");
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
                 assertEquals("CLAIM_VALIDATION_WF", ((Element) starts.item(0).getParentNode()).getAttribute("id"));
@@ -134,7 +145,7 @@ class WorkflowContractTest {
                     if (type.equals("data-validator")) {
                         String source = mapping.getAttribute("source");
                         String message = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
-                        assertTrue(source.contains("payloadToValidate: messageData." + message + ".payload,"));
+                        assertTrue(source.contains("payloadToValidate: MESSAGES_DATA." + message + ".payload,"));
                         assertTrue(source.contains("dmnLookupParameters:"));
                     }
                 }
@@ -148,7 +159,7 @@ class WorkflowContractTest {
                     assertEquals(1, outputs.getLength());
                     Element mapping = (Element) outputs.item(0);
                     assertEquals("=ingestionMessage", mapping.getAttribute("source"));
-                    assertEquals("messageData." + event.getAttribute("name"), mapping.getAttribute("target"));
+                    assertEquals("MESSAGES_DATA." + event.getAttribute("name"), mapping.getAttribute("target"));
                     assertTrue(targets.add(mapping.getAttribute("target")));
                 }
             }

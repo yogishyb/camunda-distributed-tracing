@@ -36,7 +36,7 @@ class InboundIntegrationTest {
             var event = (Element) doc.getElementsByTagName("startEvent").item(0);
             var mapping = (Element) event.getElementsByTagName("zeebe:output").item(0);
             assertEquals("=connectionProfileInboundMessage", mapping.getAttribute("source"));
-            assertEquals("MessagesData", mapping.getAttribute("target"));
+            assertEquals("MESSAGES_DATA", mapping.getAttribute("target"));
         }
     }
 

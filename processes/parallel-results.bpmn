@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.paymentReceived"/>
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.paymentReceived"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>
@@ -20,7 +20,7 @@
           <zeebe:header key="decisionId" value="payment-schema-registry"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payloadToValidate: messageData.paymentReceived.payload, dmnLookupParameters: { clientCode: messageData.paymentReceived.attributes.clientCode, schemaId: messageData.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
+          <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
           <zeebe:output source="=result.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
@@ -39,7 +39,7 @@
           <zeebe:header key="workerOutputName" value="first"/>
           <zeebe:header key="mappingName" value="payment-id"/>
           <zeebe:header key="mappingVersion" value="1"/>
-          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.paymentId"/>
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.paymentId"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:output source="=result.first" target="workerOutputData.first"/>
@@ -54,7 +54,7 @@
         <zeebe:taskHeaders>
           <zeebe:header key="mappingName" value="payment-recipient"/>
           <zeebe:header key="mappingVersion" value="1"/>
-          <zeebe:header key="mappingExpression" value="let raw = .messageData.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.beneficiary.name"/>
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.beneficiary.name"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:output source="=result.data_transformer_B" target="workerOutputData.data_transformer_B"/>

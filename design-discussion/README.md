@@ -134,7 +134,7 @@ Every incoming message has one named slot. The decisions container is reserved f
 flowchart TD
   A["WorkflowVariables"]
   B["workflowContext"]
-  C["messageData"]
+  C["MESSAGES_DATA"]
   D["workerOutputData"]
   E["decisions"]
   F["paymentReceived"]
@@ -221,12 +221,12 @@ Both start routes supply trace context. Each catch event maps its ingestionMessa
 ```mermaid
 flowchart TD
   A["Message start"]
-  B["messageData.paymentReceived"]
+  B["MESSAGES_DATA.paymentReceived"]
   C["Validate payment"]
   D["Wait for paymentApproved"]
-  E["messageData.paymentApproved"]
+  E["MESSAGES_DATA.paymentApproved"]
   F["Wait for paymentSettled"]
-  G["messageData.paymentSettled"]
+  G["MESSAGES_DATA.paymentSettled"]
   H["Transform and notify"]
   A --> B
   B --> C

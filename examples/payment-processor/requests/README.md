@@ -36,7 +36,7 @@ post_fixture messages/approval approval
 post_fixture messages/settlement settlement
 ```
 
-Expect HTTP 202 acknowledgements with message keys. Search Operate for payment-events. Wrong-key uses TTL zero and cannot match PAY-000001. After approval and settlement check that all three messageData entries survive and no ingestionMessage is left at root. The original workflowContext.traceContext.traceparent should remain unchanged across both events. Message start and callbacks each return their own trace ID. Look up the start trace for downstream job spans. The mocked notification finishes the process.
+Expect HTTP 202 acknowledgements with message keys. Search Operate for payment-events. Wrong-key uses TTL zero and cannot match PAY-000001. After approval and settlement check that all three MESSAGES_DATA entries survive and no ingestionMessage is left at root. The original workflowContext.traceContext.traceparent should remain unchanged across both events. Message start and callbacks each return their own trace ID. Look up the start trace for downstream job spans. The mocked notification finishes the process.
 
 For another run, choose fresh message IDs and a fresh payment identifier. Update the start attributes.paymentId and all matching correlationKey fields together. The example uses a two-minute buffer. Publishing a callback early tests buffering.
 

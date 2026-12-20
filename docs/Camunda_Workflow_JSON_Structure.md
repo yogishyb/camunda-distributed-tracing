@@ -4,6 +4,8 @@
 
 This example follows payment PAY001 from ingestion through an external validation callback. The callback and decision values are illustrative. The repository’s payment-events example uses approval and settlement callbacks.
 
+Kafka and HTTP share the case-sensitive `MESSAGES_DATA` namespace. For a Kafka start, map `=connectionProfileInboundMessage` to `MESSAGES_DATA`. The profile supplies the key. The HTTP example below uses a literal slot selected by the BPMN author.
+
 ## 1. Start the workflow
 
 The HTTP request uses `incomingMessage`. The caller omits `messageName`. StarterService resolves it internally and sends the following two variables to Zeebe for both direct and message starts.
@@ -39,16 +41,16 @@ Select the start event and add these entries under **Outputs**.
 
 | FEEL source | Target |
 |---|---|
-| `=ingestionMessage` | `messageData.paymentReceived` |
+| `=ingestionMessage` | `MESSAGES_DATA.paymentReceived` |
 | `=workflowContext` | `workflowContext` |
 | `={}` | `workerOutputData` |
 | `={}` | `decisions` |
 
-Use a literal target for each workflow. For a claim, use `messageData.claimReceived`. Changing a routing name alone does not change the BPMN target.
+Use a literal target for each workflow. For a claim, use `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. Changing a routing name alone does not change the BPMN target.
 
 ## 2. Receive an intermediate message
 
-For this example, correlate the callback using `=messageData.paymentReceived.attributes.paymentId`. The publisher supplies the matching key `PAY001` separately from the variables below.
+For this example, correlate the callback using `=MESSAGES_DATA.paymentReceived.attributes.paymentId`. The publisher supplies the matching key `PAY001` separately from the variables below.
 
 ```json
 {
@@ -69,7 +71,7 @@ Configure only one output on the intermediate message catch event.
 
 | FEEL source | Target |
 |---|---|
-| `=ingestionMessage` | `messageData.validationResponse` |
+| `=ingestionMessage` | `MESSAGES_DATA.validationResponse` |
 
 Reinitializing the other roots here would erase earlier results. Reusing a message slot replaces its previous value.
 
@@ -85,7 +87,7 @@ The example below shows the state after two messages and three workers. The curr
       "tracestate": null
     }
   },
-  "messageData": {
+  "MESSAGES_DATA": {
     "paymentReceived": {
       "messageId": "MSG-001",
       "messageName": "paymentReceived",
@@ -139,7 +141,7 @@ The example below shows the state after two messages and three workers. The curr
 | Variable | Purpose | Writer |
 |---|---|---|
 | `workflowContext` | Original trace context | StarterService and start event |
-| `messageData` | Named inbound message envelopes | Start and catch event outputs |
+| `MESSAGES_DATA` | Named inbound message envelopes | Start and catch event outputs |
 | `workerOutputData` | Results keyed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | Initialized at start, future extractor |
 | `ingestionMessage` | Input to an event | StarterService |
@@ -163,12 +165,12 @@ Leave the transformer’s BPMN inputs empty. Use job type `data-transformer` and
 def payload(value)
   if (is-string($value)) from-json($value) else $value
 
-let payment = payload(.messageData.paymentReceived.payload)
-let validation = payload(.messageData.validationResponse.payload)
+let payment = payload(.MESSAGES_DATA.paymentReceived.payload)
+let validation = payload(.MESSAGES_DATA.validationResponse.payload)
 
 if ($payment.paymentId == null or $payment.amount == null or
     $validation.status == null or $validation.riskScore == null or
-    $payment.paymentId != .messageData.validationResponse.attributes.paymentId)
+    $payment.paymentId != .MESSAGES_DATA.validationResponse.attributes.paymentId)
   error("Missing or mismatched payment data")
 else {
   "transactionId": $payment.paymentId,
@@ -187,4 +189,4 @@ Map `=result.transformation` to `workerOutputData.transformation`. The worker wr
 - After transformation, verify that the result contains PAY001, amount 150000, status APPROVED and risk score 25.
 - Deploy updated models and starter together. Existing subscriptions expecting the older envelope need a migration plan.
 
-[Repository contract](https://github.com/yogishyb/camunda-distributed-tracing/blob/3e035733dab8ac16f7505f05876191e7c45d7a0f/design-discussion/contract.md) · [Payment BPMN](https://github.com/yogishyb/camunda-distributed-tracing/blob/3e035733dab8ac16f7505f05876191e7c45d7a0f/processes/payment-events.bpmn)
+[Repository contract](https://github.com/yogishyb/camunda-distributed-tracing/blob/feature/kafka-inbound-profiles/design-discussion/contract.md) · [Payment BPMN](https://github.com/yogishyb/camunda-distributed-tracing/blob/feature/kafka-inbound-profiles/processes/payment-events.bpmn)

@@ -4,7 +4,7 @@
     <startEvent id="Start" name="">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=ingestionMessage" target="messageData.CLAIM_RECEIVED_MESSAGE" />
+          <zeebe:output source="=ingestionMessage" target="MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE" />
           <zeebe:output source="=workflowContext" target="workflowContext" />
         </zeebe:ioMapping>
       </extensionElements>
@@ -18,7 +18,7 @@
           <zeebe:header key="decisionId" value="claim-schema-registry" />
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:input source="={ payloadToValidate: messageData.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { tenantId: messageData.CLAIM_RECEIVED_MESSAGE.attributes.tenantId, revision: messageData.CLAIM_RECEIVED_MESSAGE.attributes.revision } }" target="workerConfig" />
+          <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { tenantId: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.attributes.tenantId, revision: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.attributes.revision } }" target="workerConfig" />
           <zeebe:output source="=result.validation" target="workerOutputData.validation" />
         </zeebe:ioMapping>
       </extensionElements>

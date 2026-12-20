@@ -47,7 +47,7 @@ tracestate is included when present. Workers extract the carrier using the W3C p
 
 ## Protecting context from intermediate events
 
-Intermediate publications carry only ingestionMessage. Each catch event maps it to its own messageData property. Workers send only result, and the model maps its named property to workerOutputData. An administrator or an incorrect BPMN mapping can still replace workflowContext. Publisher spans for callbacks are separate from the workflow trace. See the [multi-event exercise](../examples/payment-processor/requests/README.md).
+Intermediate publications carry only ingestionMessage. Each catch event maps it to its own MESSAGES_DATA property. Workers send only result, and the model maps its named property to workerOutputData. An administrator or an incorrect BPMN mapping can still replace workflowContext. Publisher spans for callbacks are separate from the workflow trace. See the [multi-event exercise](../examples/payment-processor/requests/README.md).
 
 ## Failure behavior
 

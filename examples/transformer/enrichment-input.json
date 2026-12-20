@@ -1,6 +1,6 @@
 {
   "workflowContext": {},
-  "messageData": {
+  "MESSAGES_DATA": {
     "paymentReceived": {
       "payload": "{\"paymentId\":\"PAY001\",\"amount\":150000}",
       "attributes": {"clientCode":"CLIENT-A"}

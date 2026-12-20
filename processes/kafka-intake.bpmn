@@ -11,7 +11,7 @@
     <startEvent id="Received" name="Record received">
       <extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=connectionProfileInboundMessage" target="MessagesData"/>
+          <zeebe:output source="=connectionProfileInboundMessage" target="MESSAGES_DATA"/>
           <zeebe:output source="=workflowContext" target="workflowContext"/>
           <zeebe:output source="={}" target="workerOutputData"/>
           <zeebe:output source="={}" target="decisions"/>

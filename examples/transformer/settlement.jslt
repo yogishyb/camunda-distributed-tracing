@@ -1,9 +1,9 @@
 def payload(value)
   if (is-string($value)) from-json($value) else $value
 
-let payment = payload(.messageData.paymentReceived.payload)
-let approval = payload(.messageData.paymentApproved.payload)
-let settlement = payload(.messageData.paymentSettled.payload)
+let payment = payload(.MESSAGES_DATA.paymentReceived.payload)
+let approval = payload(.MESSAGES_DATA.paymentApproved.payload)
+let settlement = payload(.MESSAGES_DATA.paymentSettled.payload)
 
 if ($payment.paymentId == null or $payment.amount == null or
     $approval.status == null or $settlement.status == null or
