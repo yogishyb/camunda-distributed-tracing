@@ -5,7 +5,7 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 ## First run
 
 1. From the repository root run `docker compose -f Infrastructure/docker-compose.yml up -d`. Wait for Kafka, PostgreSQL and Camunda to be ready. For a UI-only session use `docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat` and leave profiles inactive.
-2. Deploy [kafka-intake.bpmn](../processes/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
+2. Deploy [kafka-intake.bpmn](../CamundaModeler/BPMN/kafka-intake.bpmn) from Modeler. This small process immediately ends so you can inspect completed instances in Operate without starting workers.
 3. Run `./gradlew :StarterService:bootRun` with Java 21. The default local profile connects to PostgreSQL on port 5433. Flyway applies [V1](../StarterService/src/main/resources/db/migration/V1__inbound_profiles.sql) before profiles are restored. PostgreSQL is now required for StarterService.
 4. In [Kafbat](http://localhost:8085) create topic `claims` with one partition and replication factor 1. Kafbat handles administration and publishing.
 5. Open [Workflow console](http://127.0.0.1:8080/start-service/). Choose **Message definitions → New definition**. Name it `CLAIM_RECEIVED`, version 1, and enter `{"claimId":"C001"}` as the sample. Samples are documentation, not validators. Use synthetic data.
@@ -25,7 +25,7 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 
 ## Validate a claim from Kafka
 
-Deploy [claim-validation.bpmn](../processes/claim-validation.bpmn) with [claim-schema-registry.dmn](../examples/payment-processor/claim-schema-registry.dmn). Start DataValidatorWorker. Use the profile message name `CLAIM_RECEIVED_MESSAGE`, process ID `CLAIM_VALIDATION_WF` and the new deployment version. Publish the [raw claim](../examples/payment-processor/claim.json) as the Kafka value without lookup headers.
+Deploy [claim-validation.bpmn](../CamundaModeler/BPMN/claim-validation.bpmn) with [claim-schema-registry.dmn](../CamundaModeler/DMN/claim-schema-registry.dmn). Start DataValidatorWorker. Use the profile message name `CLAIM_RECEIVED_MESSAGE`, process ID `CLAIM_VALIDATION_WF` and the new deployment version. Publish the [raw claim](../examples/payment-processor/claim.json) as the Kafka value without lookup headers.
 
 ```json
 {"claimId":"C001","tenantId":"ACME","revision":2}

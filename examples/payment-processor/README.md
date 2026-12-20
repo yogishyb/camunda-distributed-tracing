@@ -2,7 +2,7 @@
 
 ## 1. Register the schema in a DMN decision
 
-Open [payment-schema-registry.dmn](payment-schema-registry.dmn) in Camunda Modeler, or create a decision table manually.
+Open [payment-schema-registry.dmn](../../CamundaModeler/DMN/payment-schema-registry.dmn) in Camunda Modeler, or create a decision table manually.
 
 - Decision ID: `payment-schema-registry` (configured in the BPMN decisionId task header).
 - Hit policy: UNIQUE (one row per client/schema pair).
@@ -27,7 +27,7 @@ See the [scenario guide](requests/README.md) for direct starts, a message start 
 
 Add a service task immediately after the start event, before payment processing. Set its job type to `data-validator` and retries to 3. A success completes the task and sets `workerOutputData.validation.valid` to true. A permanent validation/configuration failure fails the job with zero retries and opens an incident in Operate. It does not cancel or terminate the process instance; an operator can fix the registration or variables and resolve the incident. A transient Camunda client exception uses the normal retry budget and backoff.
 
-The existing [data-processing example](../../processes/data-processing.bpmn) also contains this task and can be used for a smoke test. The [PAYMENT_PROCESSOR model](../../CamundaModeler/FORMS/PAYMENT_PROCESSOR.bpmn) is left untouched for your design. Insert the validation task before its gateway when you are ready to deploy it.
+The existing [data-processing example](../../CamundaModeler/BPMN/data-processing.bpmn) also contains this task and can be used for a smoke test. The [PAYMENT_PROCESSOR model](../../CamundaModeler/FORMS/PAYMENT_PROCESSOR.bpmn) is left untouched for your design. Insert the validation task before its gateway when you are ready to deploy it.
 
 ## 3. Start the applications
 

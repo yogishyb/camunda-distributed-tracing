@@ -97,7 +97,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         WorkerResult<O> output;
         try {
             Map<String, String> headers = job.getCustomHeaders();
-            String name = WorkerOutputResolver.resolve(headers.get("workerOutputName"), jobType, job.getElementId());
+            String name = WorkerOutputResolver.resolve(headers.get("workerOutputKeyName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
             I workerConfig = readInput(job, variables, context);
             log.info("Worker Context: \n\nYOGISHSTART{}YOGISHEND",context);
@@ -115,6 +115,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
                     .retries(0)
                     .errorMessage(failure.getMessage())
                     .send().join();
+            log.warn(" Errored Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
             span.setAttribute("camunda.job.outcome", "failed");
             return;
         } catch (Exception failure) {

@@ -40,7 +40,7 @@ flowchart TD
 
 ## Configure Camunda Modeler
 
-Open [payment-events.bpmn](../processes/payment-events.bpmn) and select Transform. Use a service task with job type `data-transformer`. Remove the input mapping on this task only. Set these static task headers.
+Open [payment-events.bpmn](../CamundaModeler/BPMN/payment-events.bpmn) and select Transform. Use a service task with job type `data-transformer`. Remove the input mapping on this task only. Set these static task headers.
 
 | Header | Value |
 |---|---|

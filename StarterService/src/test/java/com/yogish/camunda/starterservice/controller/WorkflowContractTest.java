@@ -136,7 +136,7 @@ class WorkflowContractTest {
                 }
                 String name = WorkerOutputResolver.resolve(alias, type, task.getAttribute("id"));
                 Element output = (Element) task.getElementsByTagName("zeebe:output").item(0);
-                assertEquals("=result." + name, output.getAttribute("source"));
+                assertEquals("=workerOutputData." + name, output.getAttribute("source"));
                 assertEquals("workerOutputData." + name, output.getAttribute("target"));
                 assertTrue(targets.add(output.getAttribute("target")));
                 NodeList inputs = task.getElementsByTagName("zeebe:input");

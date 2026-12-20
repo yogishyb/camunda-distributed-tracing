@@ -1,6 +1,6 @@
 # Process variables and worker contract
 
-Follow one Kafka record through [CLAIM_VALIDATION_WF](../processes/claim-validation.bpmn). The examples use the same claim throughout. IDs, timestamps and trace values are illustrative.
+Follow one Kafka record through [CLAIM_VALIDATION_WF](../CamundaModeler/BPMN/claim-validation.bpmn). The examples use the same claim throughout. IDs, timestamps and trace values are illustrative.
 
 ## Process variable structure
 
@@ -108,7 +108,7 @@ HTTP and Kafka use the same named map. Each HTTP entry has a payload and attribu
 | Claim start | `=workflowContext` | `workflowContext` |
 | Example HTTP approval catch | `=context merge([MESSAGES_DATA, connectionProfileInboundMessage])` | `MESSAGES_DATA` |
 
-Use the whole-map assignment at the start. On a callback, a nested target keeps other messages. Reusing a key replaces that entry. The approval example belongs to [payment-events.bpmn](../processes/payment-events.bpmn). Kafka profiles currently start instances only.
+Use the whole-map assignment at the start. On a callback, a nested target keeps other messages. Reusing a key replaces that entry. The approval example belongs to [payment-events.bpmn](../CamundaModeler/BPMN/payment-events.bpmn). Kafka profiles currently start instances only.
 
 ## 2. Worker contract
 
@@ -162,7 +162,7 @@ The shared handler reads this projection of the activated job:
 
 The Java validator receives the contents of `workerConfig` as `ValidatorConfig`. The FEEL expression parses the string once. Its temporary `claim` and `lookup` values stay inside the expression. The raw string remains intact for schema validation.
 
-Only these fields go to the [claim DMN](../examples/payment-processor/claim-schema-registry.dmn):
+Only these fields go to the [claim DMN](../CamundaModeler/DMN/claim-schema-registry.dmn):
 
 ```json
 {

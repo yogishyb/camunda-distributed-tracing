@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://yogish.dev/camunda" exporter="Camunda Modeler" exporterVersion="5.52.0">
+  <process id="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW" name="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW" isExecutable="true">
+    <startEvent id="Start" name="">
+      <extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=if get value(connectionProfileInboundMessage, &#34;@manual&#34;) != null then { paymentReceived: get value(connectionProfileInboundMessage, &#34;@manual&#34;) } else connectionProfileInboundMessage" target="MESSAGES_DATA" />
+          <zeebe:output source="=workflowContext" target="workflowContext" />
+          <zeebe:output source="={}" target="workerOutputData" />
+          <zeebe:output source="={}" target="decisions" />
+        </zeebe:ioMapping>
+      </extensionElements>
+      <outgoing>F0</outgoing>
+    </startEvent>
+    <serviceTask id="Validate" name="validate payment inittiation request">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-validator" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputKeyName" value="validationResult" />
+          <zeebe:header key="dmnTableName" value="payment-schema-registry" />
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ &#10;payloadToValidate: MESSAGES_DATA.PAYMENT_INITIATION_REQUEST_MSG.payload,&#10;dmnLookupParameters: { &#10;   claim: from json(payloadToValidate),&#10;   lookup:{&#10;     clientCode: claim.metadata.clientCode, &#10;     schemaId: claim.metadata.schemaId&#10;   } &#10; }.lookup&#10;}&#10;  " target="workerConfig" />
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F0</incoming>
+      <outgoing>F1</outgoing>
+    </serviceTask>
+    <serviceTask id="Transform" name="transform to mail template">
+      <extensionElements>
+        <zeebe:taskDefinition type="data-transformer" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputKeyName" value="transformation" />
+          <zeebe:header key="mappingName" value="payment-to-notification" />
+          <zeebe:header key="mappingVersion" value="2" />
+          <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&#34;id&#34;: $p.paymentId, &#34;recipient&#34;: $p.beneficiary.name, &#34;amount&#34;: $p.amount, &#34;currency&#34;: uppercase($p.currency), &#34;notification&#34;: &#34;Payment &#34; + $p.paymentId + &#34; for &#34; + $p.beneficiary.name}" />
+        </zeebe:taskHeaders>
+      </extensionElements>
+      <incoming>F1</incoming>
+      <outgoing>F2</outgoing>
+    </serviceTask>
+    <serviceTask id="Notify" name="send request initiated mail notification">
+      <extensionElements>
+        <zeebe:taskDefinition type="mail-notification" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="workerOutputName" value="notification" />
+        </zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerConfig" />
+          <zeebe:output source="=result.notification" target="workerOutputData.notification" />
+        </zeebe:ioMapping>
+      </extensionElements>
+      <incoming>F2</incoming>
+      <outgoing>F3</outgoing>
+    </serviceTask>
+    <endEvent id="Done" name="">
+      <incoming>F3</incoming>
+    </endEvent>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="Validate" />
+    <sequenceFlow id="F1" sourceRef="Validate" targetRef="Transform" />
+    <sequenceFlow id="F2" sourceRef="Transform" targetRef="Notify" />
+    <sequenceFlow id="F3" sourceRef="Notify" targetRef="Done" />
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="PAYMENT_INITIATION_PROCCESSOR_WORKFLOW">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="152" y="142" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Validate_di" bpmnElement="Validate">
+        <dc:Bounds x="270" y="122" width="120" height="76" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Transform_di" bpmnElement="Transform">
+        <dc:Bounds x="460" y="122" width="120" height="76" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Notify_di" bpmnElement="Notify">
+        <dc:Bounds x="640" y="122" width="120" height="76" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
+        <dc:Bounds x="842" y="142" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge0" bpmnElement="F0">
+        <di:waypoint x="188" y="160" />
+        <di:waypoint x="270" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge1" bpmnElement="F1">
+        <di:waypoint x="390" y="160" />
+        <di:waypoint x="460" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge2" bpmnElement="F2">
+        <di:waypoint x="580" y="160" />
+        <di:waypoint x="640" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge3" bpmnElement="F3">
+        <di:waypoint x="760" y="160" />
+        <di:waypoint x="842" y="160" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -35,14 +35,14 @@ public class DmnSchemaRegistry {
         try {
             String output = response.getDecisionOutput();
             if (output == null || output.isBlank() || output.length() > 262_144) {
-                throw new NonRetryableJobException("Invalid or empty schema registry result");
+                throw new NonRetryableJobException("Invalid or empty schema registry workerOutputData");
             }
             JsonNode result = StrictJson.MAPPER.readTree(output);
             if (result == null || result.isNull() || result.isArray() && result.isEmpty()) {
                 throw new NonRetryableJobException("No registered schema for decision inputs");
             }
             if (!result.isObject()) {
-                throw new NonRetryableJobException("Expected one schema registry result (UNIQUE hit policy)");
+                throw new NonRetryableJobException("Expected one schema registry workerOutputData (UNIQUE hit policy)");
             }
             return new RegisteredSchema(requiredText(result, "schemaType", 32),
                     requiredText(result, "schema", 65_536));
