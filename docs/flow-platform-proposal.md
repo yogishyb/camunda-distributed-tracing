@@ -8,13 +8,13 @@ This document describes a future design. The [current architecture](architecture
 
 ## Implementation amendment
 
-Create independent FlowGateway and FlowConfig Gradle modules while preserving StarterService. FlowConfig uses GitHub-backed Spring Cloud Config. FlowGateway initially carries forward compatible runtime behavior and legacy console; internal consolidation is incremental. This supersedes earlier instructions to keep the Gateway implementation inside StarterService. New UI, management and security services are deferred.
+Create independent FlowGateway and FlowConfig Gradle modules while preserving StarterService. FlowConfig serves GitHub-backed Spring Boot application properties only. Connection profiles, message definitions and activation state remain in the Gateway PostgreSQL database during the migration. FlowGateway carries forward compatible runtime behavior and the legacy console; internal consolidation is incremental. This supersedes earlier instructions to keep the Gateway implementation inside StarterService. New UI, management and security services are deferred.
 
 ## The decision
 
 A developer changes a Kafka topic on a draft connection profile. Saving the draft must leave today's consumer, routing and running instances alone. Only a successful deployment should make the revised configuration eligible for activation.
 
-The first engineering task is to make the existing **StarterService** the runtime component called **Flow Gateway**. Separate its execution logic from the existing profile management screens and APIs inside the current application. Keep that application deployable throughout the change.
+The first engineering task is to extract the runtime capabilities of StarterService into an independently deployable **Flow Gateway** module. StarterService remains unchanged. Separate the Gateway execution logic from its temporary legacy profile management screens and APIs.
 
 | Implement in the first phase | Design now and build later |
 |---|---|
@@ -187,7 +187,7 @@ Phase one retains the existing StarterService Gradle module, static console and 
 
 ### Package plan
 
-Keep the current Gradle module initially. Within it, group by responsibility first, then by adapter where necessary. Package names below are proposals.
+Keep one independent FlowGateway Gradle module initially. Within it, group by responsibility first, then by adapter where necessary. Package names below are proposed target boundaries; the current implementation moves toward them incrementally.
 
 | Package | Types and responsibilities |
 |---|---|
@@ -430,6 +430,8 @@ Studio should label environment, artifact version, deployed revision and approva
 ## Implementation and verification
 
 ### Flow Gateway only
+
+**Current implementation on `feature/flow-gateway-config`:** independent application namespace and startup class; separated Kafka record conversion, profile uploads and Camunda command adapter; startup restoration and periodic activation reconciliation; application property configuration separated from PostgreSQL profile records. Legacy routes and both existing message envelope shapes are retained. The typed runtime profile reader, full envelope normalization, durable replay/idempotency policy and end-to-end verification are still open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
 
 | Change set | Work | Exit criteria |
 |---|---|---|

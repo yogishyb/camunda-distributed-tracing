@@ -12,17 +12,27 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 ```mermaid
 flowchart LR
-    Git[GitHub configuration] --> Config[Flow Config]
+    Git[GitHub - application YAML] --> Config[Flow Config]
     Config --> Gateway[Flow Gateway]
     Kafka --> Gateway
     HTTP --> Gateway
-    Gateway --> DB[(Gateway PostgreSQL)]
+    Gateway <-->|Profiles and history| DB[(Gateway PostgreSQL)]
     Gateway --> Zeebe
     Zeebe --> Workers[Flow Workers]
     Starter[StarterService - retained] --> Zeebe
 ```
 
-[Flow Gateway](FlowGateway/README.md) is the independent runtime migration baseline. [Flow Config](FlowConfig/README.md) supplies Git-backed configuration. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred.
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state and history remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred.
+
+| Module | Responsibility |
+|---|---|
+| [Flow Gateway](FlowGateway/README.md) | Runtime HTTP and Kafka intake; temporary profile APIs and legacy console |
+| [Flow Config](FlowConfig/README.md) | Centralized Spring application properties |
+| [StarterService](StarterService/README.md) | Retained legacy application |
+| [Data Validator Worker](DataValidatorWorker/README.md) | Camunda schema validation jobs |
+| [Data Transformer Worker](DataTransformerWorker/README.md) | Camunda transformation jobs |
+| [Mail Notification Worker](MailNotificationWorker/README.md) | Camunda notification jobs |
+| [Common Library](common-library/README.md) | Shared Java library, not a running service |
 
 ## Why this project exists
 

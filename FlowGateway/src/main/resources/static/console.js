@@ -8,7 +8,7 @@ const currentProfiles = () => isHttp() ? http : kafka;
 const isProfiles = () => location.hash !== '#messages';
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
-function jaegerSearch(name, instance, service = 'starter-service') {
+function jaegerSearch(name, instance, service = 'flow-gateway') {
   const tags = {'inbound.profile': name};
   const startTime = instance && Date.parse(instance.startedAt);
   if (instance) tags['camunda.process.instance.key'] = instance.key;
@@ -232,7 +232,7 @@ function instanceRow(profile, item) {
     links.append(a);
   }
   link('Operate', 'http://localhost:8088/operate/processes/' + encodeURIComponent(item.key));
-  const service = profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'starter-service';
+  const service = profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'flow-gateway';
   link('Jaeger', jaegerSearch(profile.name, item, service));
   return tr;
 }
