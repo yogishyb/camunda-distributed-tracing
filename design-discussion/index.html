@@ -781,6 +781,7 @@
   E --&gt; F
   F --&gt; G
   G --&gt; H</pre></details></figure></section><section id="workers"><h2 id="worker-contract">Worker contract</h2>
+<p><a href="../docs/worker-contract.md">Process variables and worker contract for claim validation</a></p>
 <ol type="1">
 <li>For validation and notification, map one FEEL context to the task-local variable <code>workerConfig</code>. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.</li>
 <li>The validator checks <code>workerConfig.payloadToValidate</code>. It reads the static <code>decisionId</code> task header and passes only <code>workerConfig.dmnLookupParameters</code> into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.</li>
@@ -1088,7 +1089,7 @@
   C --&gt; E
   D --&gt; F
   E --&gt; F</pre></details></figure><h2 id="deployment-considerations">Deployment considerations</h2>
-<p>Multipart uploads moved to <code>/start/file</code>. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.</p>
+<p>Multipart uploads moved to <code>/start/file</code>. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The transformer executes JSLT and mail is simulated.</p>
 <p><a href="../examples/payment-processor/requests/README.md">Run the scenarios</a> · <a href="../docs/distributed-tracing.md">Tracing details</a> · <a href="https://docs.camunda.io/docs/components/concepts/variables/">Camunda variable mappings</a></p>
 </section><section id="choices"><h2 id="architecture-decisions">Architecture decisions</h2>
 <div class="table-wrap"><table>

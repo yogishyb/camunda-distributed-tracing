@@ -13,6 +13,8 @@ A learning and portfolio project for **Camunda 8 orchestration**, **Spring Boot 
 
 ## Workflow contracts and test data
 
+[Process variables and worker contract](docs/worker-contract.md) follows a Kafka claim from the start event through FEEL, DMN lookup and worker completion.
+
 All message slots use `MESSAGES_DATA` for HTTP and Kafka. Redeploy the BPMN files and update any external FEEL and JSLT expressions together. Drain or migrate running instances before switching workers. Existing persisted variables are not renamed automatically.
 
 See the [four-root variable contract](design-discussion/contract.md) and [request fixtures and expected results](examples/payment-processor/requests/README.md). Deploy the updated BPMN models with the new workers. Older flat-variable processes require their previous workers until migrated.

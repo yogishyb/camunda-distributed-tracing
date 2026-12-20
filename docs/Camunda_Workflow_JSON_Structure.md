@@ -136,6 +136,8 @@ The example below shows the state after two messages and three workers. The curr
 }
 ```
 
+See the [claim process state and worker contract](worker-contract.md) for the exact validator input and result mappings.
+
 ## 4. Variable ownership
 
 | Variable | Purpose | Writer |

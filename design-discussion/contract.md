@@ -79,6 +79,8 @@ In payment-events.bpmn the message start maps `=ingestionMessage` to `MESSAGES_D
 
 ## Worker contract
 
+[See the full process JSON and worker contract](../docs/worker-contract.md) for the claim example, task headers, evaluated workerConfig and completion result.
+
 Redeploy the updated BPMN before switching workers. Existing instances with the previous task mappings need migration or their original workers. For payment validation the task-local `workerConfig` contains two fields.
 
 ```text
@@ -109,6 +111,6 @@ The examples use one small output per job to avoid stale full-map writes. Native
 
 ## Deployment considerations
 
-Multipart uploads moved to `/start/file`. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The mock transform uppercases text and mail is simulated.
+Multipart uploads moved to `/start/file`. The workflow contract changes the deployed task inputs, outputs and required headers. Drain old definitions or isolate old and new workers by job type during migration. Deploy the updated models before starting new tests. The local profile assumes trusted callers and trusted BPMN/DMN authors. Before production, authorize incoming messages and schema attributes, protect payloads in process storage and limit request sizes upstream. Traces omit raw payloads. The transformer executes JSLT and mail is simulated.
 
 [Run the scenarios](../examples/payment-processor/requests/README.md) · [Tracing details](../docs/distributed-tracing.md) · [Camunda variable mappings](https://docs.camunda.io/docs/components/concepts/variables/)
