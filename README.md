@@ -6,7 +6,7 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [▶ Watch Yogish’s project video on YouTube](https://youtu.be/kYmRfX9UjBQ)
 
-[First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
+[Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
 ## How a payment moves through the system
 
@@ -82,10 +82,168 @@ docker compose -f Infrastructure/docker-compose.yml stop
 
 Run the tests as a non-root user for embedded PostgreSQL. Test reports are under each module's `build/reports/tests/test/index.html`. The integration suite uses embedded Kafka and PostgreSQL. A passing suite alone cannot confirm a deployment, SMTP delivery or exported spans.
 
-| Local tool | What to check |
-|---|---|
-| [Workflow console](http://127.0.0.1:8080/start-service/) | Profiles, activation, manual uploads and history |
-| [Kafbat](http://localhost:8085) | Topics, records, groups and lag |
-| [Operate](http://localhost:8088/operate) | BPMN execution, incidents and variables |
-| [Jaeger](http://localhost:16686) | Trace search, span timings and errors |
-| [Kibana](http://localhost:5601) | Elasticsearch data and diagnostics |
+<a id="service-urls-and-endpoints"></a>
+
+## Project URLs
+
+Open these links on the machine running the local stack. Start StarterService separately for the console and Swagger UI.
+
+| Tool | URL | What to check |
+|---|---|---|
+| Workflow console | [http://127.0.0.1:8080/start-service/](http://127.0.0.1:8080/start-service/) | Profiles, payload uploads and instance history |
+| HTTP profiles | [http://127.0.0.1:8080/start-service/#http](http://127.0.0.1:8080/start-service/#http) | Direct starts and message subscriptions |
+| Message definitions | [http://127.0.0.1:8080/start-service/#messages](http://127.0.0.1:8080/start-service/#messages) | Names, versions and payload samples |
+| Swagger UI | [http://localhost:8080/start-service/swagger-ui/index.html](http://localhost:8080/start-service/swagger-ui/index.html) | Inspect and test StarterService APIs |
+| Kafbat | [http://localhost:8085](http://localhost:8085) | Topics, records and consumer lag |
+| Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
+| Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
+| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage users and groups |
+| Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
+| Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
+| Mailpit (optional) | [http://localhost:8025](http://localhost:8025) | Inspect captured mail after [starting the test sink](docs/payment-initiation.md) |
+
+Fresh local Camunda installations use `demo` / `demo`. Existing volumes may retain different credentials. The local APIs are unprotected. Keep this setup on a trusted development machine.
+
+### StarterService API routes
+
+The base URL is `http://localhost:8080/start-service`. See [HTTP request examples](docs/http-profiles.md) for payloads.
+
+| Method | Relative path | Purpose |
+|---|---|---|
+| POST | `/start` or `/start/file` | Manual JSON or multipart workflow start |
+| POST | `/ingestion/{profile}` | Start a workflow through an active HTTP profile |
+| POST | `/messages/{profile}` | Publish a start message or callback |
+| GET | `/api/inbound/profiles` or `/api/inbound/http` | List Kafka or HTTP profiles |
+| GET | `/api/inbound/messages` | List message definitions |
+
+### Host endpoints
+
+| Service | Endpoint | Protocol / purpose |
+| --- | --- | --- |
+| Camunda REST | `http://127.0.0.1:8088/v2` | HTTP REST API |
+| Zeebe Gateway | `127.0.0.1:26500` | gRPC |
+| Camunda management | `http://127.0.0.1:9600/actuator/health` | HTTP health check, if enabled |
+| Elasticsearch | `http://localhost:9200` | HTTP REST API |
+| Elasticsearch indices | `http://localhost:9200/_cat/indices?v` | Index diagnostics |
+| OTel Collector | `localhost:4317` | OTLP/gRPC |
+| OTel Collector | `http://localhost:4318` | OTLP/HTTP base URL |
+| OTel traces | `http://localhost:4318/v1/traces` | OTLP/HTTP POST |
+| Kafka | `localhost:9092` | Host bootstrap server |
+| PostgreSQL | `jdbc:postgresql://localhost:5433/profiles` | StarterService configuration and history |
+| Jaeger | `http://localhost:16686` | Trace search |
+
+### Docker network endpoints
+
+Use Compose service names and container ports. These endpoints are for containers on the same Compose network.
+
+| Source service | Destination | Internal endpoint | Protocol |
+| --- | --- | --- | --- |
+| Kafbat | Kafka | `kafka:29092` | Kafka |
+| Containerized applications | PostgreSQL | `profile-db:5432` | PostgreSQL |
+| Camunda | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Jaeger | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Kibana | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| Elasticsearch init | Elasticsearch | `http://elasticsearch:9200` | HTTP |
+| OTel Collector | Jaeger | `jaeger:4317` | OTLP/gRPC |
+| Future containerized StarterService / workers | Camunda REST | `http://camunda:8080/v2` | HTTP |
+| Future containerized StarterService / workers | Zeebe Gateway | `camunda:26500` | gRPC |
+| Future containerized applications | OTel Collector | `otel-collector:4317` | OTLP/gRPC |
+| Future containerized applications | OTel Collector | `http://otel-collector:4318/v1/traces` | OTLP/HTTP |
+
+The Java applications are not yet defined as Compose services. The future endpoints above describe how they would connect if containerized on the same network. Internal service communication does not require publishing ports to the host.
+
+**Example:** Camunda REST uses port `8088` from macOS, but port `8080` from another container.
+
+**Security:** Elasticsearch, Kibana, Jaeger and Collector ports are currently published without an explicit host IP (normally all host interfaces); this is suitable only for trusted local development. Camunda ports explicitly bind to `127.0.0.1`. See [Docker networking](docs/networking.md).
+
+<a id="infrastructure-lifecycle"></a>
+
+## Docker commands
+
+Run individual commands from the repository root. Choose the section you need. Running every command would start the stack and then stop it.
+
+```bash
+# Validate configuration
+docker compose -f Infrastructure/docker-compose.yml config
+
+# Download images and start/reconcile everything
+docker compose -f Infrastructure/docker-compose.yml pull
+docker compose -f Infrastructure/docker-compose.yml up -d
+
+```
+
+### Start selected services
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d profile-db kafka kafbat
+# Start just a subset (Compose may start dependencies too)
+docker compose -f Infrastructure/docker-compose.yml up -d elasticsearch jaeger otel-collector
+docker compose -f Infrastructure/docker-compose.yml up -d camunda
+
+```
+
+### Inspect status and logs
+
+Use Ctrl+C to stop following logs. The containers keep running.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml logs --tail=100 camunda
+docker compose -f Infrastructure/docker-compose.yml logs -f kafka profile-db
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker compose -f Infrastructure/docker-compose.yml logs -f
+docker compose -f Infrastructure/docker-compose.yml logs -f camunda
+docker compose -f Infrastructure/docker-compose.yml logs -f otel-collector
+
+```
+
+### Stop or restart and keep named volumes
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml stop
+docker compose -f Infrastructure/docker-compose.yml start
+docker compose -f Infrastructure/docker-compose.yml restart camunda
+
+# Remove Compose containers/networks, keep named volumes
+docker compose -f Infrastructure/docker-compose.yml down
+```
+
+<details>
+<summary>Destructive cleanup — remove local data</summary>
+
+These commands delete project volumes, including PostgreSQL profiles and history, Kafka records, Camunda state and Elasticsearch indices. Choose one only if you intend to reset the environment.
+
+```bash
+# DANGEROUS: delete project-managed persistent data too
+docker compose -f Infrastructure/docker-compose.yml down -v
+
+# DANGEROUS: additionally remove images used by services
+docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-orphans
+```
+
+</details>
+
+See [Infrastructure and operations](docs/infrastructure.md) for troubleshooting.
+
+## Run applications
+
+The Java applications run on the host. Start the infrastructure first, then use a separate terminal for each application you need.
+
+```bash
+./gradlew :StarterService:bootRun
+./gradlew :DataValidatorWorker:bootRun
+./gradlew :DataTransformerWorker:bootRun
+```
+
+The mail worker can deliver real email. Follow the [SMTP setup](docs/payment-initiation.md) before starting it with `./gradlew :MailNotificationWorker:bootRun`.
+
+### Gradle build commands
+
+```bash
+./gradlew --version
+./gradlew projects
+./gradlew clean test
+./gradlew :StarterService:bootJar
+./gradlew :StarterService:clean :StarterService:buildSnapshot
+./gradlew :StarterService:clean :StarterService:buildRelease
+./gradlew :StarterService:clean :StarterService:buildSnapshot :StarterService:buildRelease
+```
