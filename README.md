@@ -6,7 +6,7 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [▶ Watch Yogish’s project video on YouTube](https://youtu.be/kYmRfX9UjBQ)
 
-[Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
+[Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
 ## How a payment moves through the system
 
@@ -270,18 +270,97 @@ docker compose -f Infrastructure/docker-compose.yml restart camunda
 docker compose -f Infrastructure/docker-compose.yml down
 ```
 
-<details>
-<summary>Destructive cleanup — remove local data</summary>
+### Complete Docker cleanup
 
-These commands delete project volumes, including PostgreSQL profiles and history, Kafka records, Camunda state and Elasticsearch indices. Choose one only if you intend to reset the environment.
+Run from the repository root. Stop the Spring Boot applications first so the workers and Kafka listeners disconnect. The commands below use the default Compose project name `camunda-distributed-tracing`. If you used a custom project name, use the same `-p` option and label value throughout.
+
+> [!WARNING]
+> Back up any data you need before deleting volumes. A reset removes PostgreSQL profiles and history, Kafka records and offsets, Camunda state, and Elasticsearch indices including Jaeger traces.
+
+#### 1. Inspect project resources
 
 ```bash
-# DANGEROUS: delete project-managed persistent data too
-docker compose -f Infrastructure/docker-compose.yml down -v
+docker compose -f Infrastructure/docker-compose.yml ps -a
+docker network ls --filter label=com.docker.compose.project=camunda-distributed-tracing
+docker volume ls --filter label=com.docker.compose.project=camunda-distributed-tracing
+docker system df
+```
 
-# DANGEROUS: additionally remove images used by services
+#### 2. Choose one project cleanup command
+
+| Goal | What gets removed |
+|---|---|
+| Keep data | Service containers, orphan containers and the Compose network |
+| Reset data | All of the above plus project volumes |
+| Full reset | All of the above plus service images Docker can remove |
+
+**Keep data** for the next startup.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml down --remove-orphans
+```
+
+**Reset data** and keep downloaded images.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml down -v --remove-orphans
+```
+
+**Full reset** including service images.
+
+```bash
 docker compose -f Infrastructure/docker-compose.yml down -v --rmi all --remove-orphans
 ```
+
+Compose removes its default network automatically. This project declares four named volumes (`profile-db-data`, `profile-kafka-data`, `camunda-data` and `elasticsearch-data`). External networks and volumes are excluded from Compose cleanup.
+
+#### 3. Verify networks and volumes
+
+Repeat the inspection commands above. After a full reset, the project lists should be empty. If a resource remains, check which containers use it before removing it by exact name. Replace the placeholders with names from the filtered lists.
+
+```bash
+docker network inspect NETWORK_NAME
+docker ps -a --filter volume=VOLUME_NAME
+docker volume inspect VOLUME_NAME
+```
+
+Only remove confirmed unused project resources.
+
+```bash
+docker network rm NETWORK_NAME
+docker volume rm VOLUME_NAME
+```
+
+#### 4. Recreate the environment
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d
+docker compose -f Infrastructure/docker-compose.yml ps -a
+```
+
+Restart StarterService to run Flyway. After deleting volumes, redeploy BPMN and DMN resources and recreate topics, definitions and profiles. Follow the [first run](#first-run) to verify the stack.
+
+<details>
+<summary>Optional machine-wide cleanup of unused Docker resources</summary>
+
+**These commands affect every project on the selected Docker daemon.** Skip them for a project-only reset. Review each confirmation prompt. Removing stopped containers can make their volumes eligible for deletion.
+
+```bash
+# Inspect the active Docker context and disk usage
+docker context show
+docker system df -v
+
+# Remove unused networks only
+docker network prune
+
+# Remove stopped containers, unused networks, unused images and build cache
+docker system prune -a
+
+# Delete all unused local volumes, including named volumes
+docker volume prune -a
+```
+
+The last command can erase databases belonging to other stopped projects whose containers have been removed.
 
 </details>
 
