@@ -64,11 +64,13 @@ class KafkaWorkflowStarter {
         var span = tracing.startSpan("kafka.receive", SpanKind.CONSUMER, tracing.extract(headers));
         try (var scope = span.makeCurrent()) {
             span.setAttribute("inbound.profile", profile.name());
+            span.setAttribute("inbound.transport", "KAFKA");
             tracing.inSpan("camunda.workflow.start", SpanKind.CLIENT, () -> {
                 var command = client.newCreateInstanceCommand().bpmnProcessId(profile.workflow());
                 var selected = profile.workflowVersion() == null ? command.latestVersion()
                         : command.version(profile.workflowVersion());
-                var input = new Start(Map.of(profile.message(), message), tracing.createWorkflowContext());
+                var input = new Start(Map.of(profile.message(), message), tracing.createWorkflowContext()
+                        .withOrigin(new WorkflowContext.Origin("KAFKA", profile.id(), profile.name())));
                 var instance = selected.variables(input).send().join();
                 log.info("instance created [{}] \n for payload :\n {}",instance.getProcessInstanceKey(),message.payload);
                 span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));

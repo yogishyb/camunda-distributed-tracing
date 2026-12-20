@@ -84,7 +84,8 @@ class InboundIntegrationTest {
                 starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
                         .andExpect(status().isOk());
                 verify(service).startInstance(argThat(c -> c.workflowName().equals("claim-process")
-                        && c.workflowVersion().equals("2") && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                        && c.workflowVersion().equals("2") && c.origin().name().equals("claims")
+                        && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
                 starts.perform(multipart("/ingestion/claims").file("payloadFile", "{}".getBytes(StandardCharsets.UTF_8))
                         .param("attributes", "{\"revision\":2}")).andExpect(status().isOk());
                 verify(service).startInstance(argThat(c -> c.incomingMessage().attributes().containsKey("revision")
@@ -103,7 +104,8 @@ class InboundIntegrationTest {
                     starts.perform(post("/ingestion/" + alias).contentType("application/json").content("{}"))
                             .andExpect(status().isBadRequest());
                 }
-                verify(service).publishStartMessage(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                verify(service).publishStartMessage(argThat(c -> c.origin().name().equals("test-MESSAGE_START")
+                        && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
                 verify(service).publishMessage(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
                 assertTrue(api.metadata("local").topics().contains("claims"));
                 mvc.perform(post("/api/inbound/profiles").contentType("application/json").content("""
@@ -136,6 +138,7 @@ class InboundIntegrationTest {
                 assertEquals(value, message.payload());
                 assertEquals("ACME", message.headers().get("tenantId"));
                 assertEquals("Claims", message.connectionProfileName());
+                assertEquals("Claims", captured.getValue().workflowContext().inboundProfile().name());
                 assertEquals("claims", message.sourceMetadata().topic());
                 assertTrue(new ObjectMapper().findAndRegisterModules().valueToTree(captured.getValue())
                         .at("/connectionProfileInboundMessage/CLAIM_RECEIVED/payload").isTextual());

@@ -36,5 +36,14 @@
 <button>Save profile</button></form>
 <pre id="detail" hidden></pre><p role="alert" id="error"></p>
 </dialog>
+<dialog id="history" aria-labelledby="profileTitle">
+<div class="bar"><div><p id="profileType"></p><h2 id="profileTitle"></h2></div>
+<button class="secondary" id="historyClose" aria-label="Close instance history">×</button></div>
+<div class="bar tools"><a class="jaeger" id="profileTraces" target="_blank" rel="noopener noreferrer">Profile traces · last hour ↗</a>
+<button class="secondary" id="reloadHistory">↻ Refresh</button></div>
+<div class="historyTable"><table><thead><tr><th>Instance key</th><th>Workflow</th><th>Started · local time</th><th>State</th><th>Inspect</th></tr></thead>
+<tbody id="instances"></tbody></table></div>
+<div class="bar historyFooter"><p id="historyInfo" role="status"></p><button class="secondary" id="more" hidden>Load older</button></div>
+</dialog>
 <script src="console.js"></script>
 </html>

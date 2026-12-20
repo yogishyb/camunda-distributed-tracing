@@ -1,17 +1,21 @@
 'use strict';
 const el = id => document.getElementById(id);
 const modal = el('modal');
+const historyDialog = el('history');
 let kafka = [], http = [], messages = [], clusters = {}, busy = false;
 const isHttp = () => location.hash === '#http';
 const currentProfiles = () => isHttp() ? http : kafka;
 const isProfiles = () => location.hash !== '#messages';
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
-function jaegerSearch(name) {
-  const end = Date.now() * 1000; // Jaeger search timestamps are in microseconds.
+function jaegerSearch(name, instance) {
+  const tags = {'inbound.profile': name};
+  const startTime = instance && Date.parse(instance.startedAt);
+  if (instance) tags['camunda.process.instance.key'] = instance.key;
+  const end = (startTime ? startTime + 1800000 : Date.now()) * 1000; // Jaeger search timestamps are in microseconds.
   const url = new URL('http://localhost:16686/search');
   url.search = new URLSearchParams({
-    service: 'starter-service', tags: JSON.stringify({'inbound.profile': name}),
+    service: 'starter-service', tags: JSON.stringify(tags),
     lookback: '1h', limit: '20', start: String(end - 3600000000), end: String(end)
   });
   return url.href;
@@ -27,6 +31,12 @@ async function api(path, method = 'GET', data) {
       'Request failed (' + response.status + '). Check the fields and service logs.'));
   }
   if (method === 'GET') return response.json();
+}
+
+function profileCell(p, label) {
+  return '<td><button class="historyLink" data-history="'+p.id+'" title="View workflow instances">'+esc(p.name)+
+    '</button><small>'+esc(label)+'</small><a class="jaeger" data-traces="'+p.id+'" href="'+esc(jaegerSearch(p.name))+
+    '" target="_blank" rel="noopener noreferrer" title="Last hour · up to 20 traces">View in Jaeger ↗</a></td>';
 }
 
 function render() {
@@ -56,13 +66,12 @@ function render() {
     const p = row.profile;
     if (isHttp()) {
       const route = (p.mode === 'DIRECT' ? 'ingestion/' : 'messages/') + p.name;
-      return '<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.mode)+'</small></td><td>'+esc(new URL(route,location.href).pathname)+
+      return '<tr>'+profileCell(p,p.mode)+'<td>'+esc(new URL(route,location.href).pathname)+
         '</td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+(p.workflow ? esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest') : 'Zeebe subscription')+
         '</small></td><td><span>'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
         (p.active?'Deactivate':'Activate')+'</button></td></tr>';
     }
-    return '<tr><td><b>'+esc(p.name)+'</b><small>'+esc(p.cluster)+'</small>'+
-      '<a class="jaeger" data-traces="'+p.id+'" href="'+esc(jaegerSearch(p.name))+'" target="_blank" rel="noopener noreferrer" title="Last hour · up to 20 traces">View in Jaeger ↗</a></td><td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
+    return '<tr>'+profileCell(p,p.cluster)+'<td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
       '</small></td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest')+
       '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td><button class="secondary" data-toggle="'+p.id+'">'+
       (p.active?'Deactivate':'Activate')+'</button></td></tr>';
@@ -134,8 +143,13 @@ function openForm(profile, sample) {
 }
 el('list').onclick = async e => {
   const b = e.target;
+  if (b.dataset.history) {
+    const row = currentProfiles().find(x => x.profile.id === Number(b.dataset.history));
+    if (row) showHistory(row.profile);
+    return;
+  }
   if (b.dataset.traces) {
-    const row = kafka.find(x => x.profile.id === Number(b.dataset.traces));
+    const row = currentProfiles().find(x => x.profile.id === Number(b.dataset.traces));
     if (row) b.href = jaegerSearch(row.profile.name);
     return;
   }
@@ -170,6 +184,83 @@ el('close').onclick = () => modal.close();
 el('cluster').onchange = discover;
 el('refresh').onclick = refresh;
 el('search').oninput = render;
-window.onhashchange = () => { modal.close(); el('search').value = ''; render(); };
+window.onhashchange = () => { modal.close(); historyDialog.close(); el('search').value = ''; render(); };
 refresh();
-setInterval(()=>{ if(!modal.open && !document.hidden) refresh(); },5000);
+setInterval(()=>{ if(!modal.open && !historyDialog.open && !document.hidden) refresh(); },5000);
+
+let historyRequest = 0;
+function showHistory(profile) {
+  const path = (isHttp() ? 'http/' : 'profiles/') + profile.id + '/instances';
+  el('profileTitle').textContent = profile.name;
+  el('profileType').textContent = (isHttp() ? 'HTTP' : 'Kafka') + ' / Workflow instances';
+  const traces = el('profileTraces');
+  traces.onclick = () => { traces.href = jaegerSearch(profile.name); };
+  traces.href = jaegerSearch(profile.name);
+  el('instances').replaceChildren();
+  el('more').hidden = true;
+  const callback = profile.mode === 'CALLBACK';
+  el('reloadHistory').hidden = callback;
+  historyDialog.showModal();
+  if (callback) {
+    el('historyInfo').textContent = 'Callbacks signal existing instances. Open the original start profile for instance history.';
+    return;
+  }
+  el('reloadHistory').onclick = () => loadHistory(profile, path);
+  loadHistory(profile, path);
+}
+
+function instanceRow(profile, item) {
+  const tr = document.createElement('tr');
+  for (const value of [item.key, item.workflow + ' · v' + item.version, new Date(item.startedAt).toLocaleString(),
+      item.state + (item.incident ? ' · Incident' : '')]) {
+    tr.insertCell().textContent = value;
+  }
+  const links = tr.insertCell();
+  function link(title, href) {
+    const a = document.createElement('a');
+    a.textContent = title + ' ↗';
+    if (title === 'Filter by key') a.title = 'Jaeger search by profile and instance key';
+    a.className = 'jaeger';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.href = href;
+    links.append(a);
+  }
+  link('Operate', 'http://localhost:8088/operate/processes/' + encodeURIComponent(item.key));
+  link('Jaeger', item.traceId ? 'http://localhost:16686/trace/' + encodeURIComponent(item.traceId)
+      : jaegerSearch(profile.name, item));
+  if (item.traceId && profile.mode !== 'MESSAGE_START') {
+    link('Filter by key', jaegerSearch(profile.name, item));
+  }
+  return tr;
+}
+
+async function loadHistory(profile, path, cursor = null) {
+  const request = ++historyRequest;
+  const body = el('instances'), info = el('historyInfo'), more = el('more');
+  if (!cursor) body.replaceChildren();
+  more.hidden = true;
+  info.textContent = 'Searching Camunda…';
+  try {
+    // Skip sparse batches without an unbounded scan on a busy cluster.
+    for (let i = 0; i < 4; i++) {
+      const page = await api(path + (cursor ? '?after=' + encodeURIComponent(cursor) : ''));
+      if (request !== historyRequest) return;
+      for (const row of page.instances) body.append(instanceRow(profile, row));
+      cursor = page.next;
+      if (!cursor || page.instances.length) break;
+    }
+    info.textContent = body.rows.length ? body.rows.length + ' shown · newest first' :
+        cursor ? 'No matches in this batch. Check older instances.' : 'No matching instances indexed yet.';
+    more.textContent = 'Load older';
+    more.hidden = !cursor;
+  } catch {
+    if (request !== historyRequest) return;
+    info.textContent = 'Could not load history. Check the Camunda REST endpoint.';
+    more.hidden = false;
+    more.textContent = 'Retry';
+  }
+  more.onclick = () => loadHistory(profile, path, cursor);
+}
+el('historyClose').onclick = () => historyDialog.close();
+historyDialog.onclose = () => { historyRequest++; };

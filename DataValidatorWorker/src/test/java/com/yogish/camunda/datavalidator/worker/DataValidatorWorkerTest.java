@@ -25,7 +25,7 @@ class DataValidatorWorkerTest {
     private final DmnSchemaRegistry registry = mock(DmnSchemaRegistry.class);
     private final DataValidatorWorker worker = new DataValidatorWorker(mock(CamundaClient.class),
             "data-validator", registry, new SchemaValidatorFactory(new JsonSchemaValidator()), new WorkflowTracing(OpenTelemetry.noop()));
-    private final WorkerContext context = new WorkerContext("tenant-a", 1L, Map.of("decisionId", "claims"));
+    private final WorkerContext context = new WorkerContext("tenant-a", 1L, Map.of("dmnTableName", "claims"));
 
     @Test
     void bindsTaskConfigAndReturnsOnlyTheNamedResult() throws Exception {
@@ -36,7 +36,7 @@ class DataValidatorWorkerTest {
         ActivatedJob job = mock(ActivatedJob.class);
         JobClient commands = mock(JobClient.class, RETURNS_DEEP_STUBS);
         when(job.getVariablesAsType(JobVariables.class)).thenReturn(variables);
-        when(job.getCustomHeaders()).thenReturn(Map.of("decisionId", "claims", "workerOutputName", "validation"));
+        when(job.getCustomHeaders()).thenReturn(Map.of("dmnTableName", "claims", "workerOutputName", "validation"));
         when(job.getTenantId()).thenReturn("tenant-a");
         when(registry.lookup("claims", Map.of("orgId", TextNode.valueOf("A")), "tenant-a"))
                 .thenReturn(new RegisteredSchema("JSON", "{}"));

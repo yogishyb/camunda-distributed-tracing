@@ -8,7 +8,7 @@ The workflow uses four logical namespaces. They are separate Zeebe variables. Th
 
 | Root | What belongs here | Who writes it |
 |---|---|---|
-| `workflowContext` | W3C trace context used across worker attempts | StarterService and the start event |
+| `workflowContext` | W3C trace context and optional originating profile identity | StarterService and the start event |
 | `MESSAGES_DATA` | Original messages indexed by message name | Start and intermediate event output mappings |
 | `workerOutputData` | Results indexed by worker output name | Service task output mappings |
 | `decisions` | Derived values for gateways | A workflow mapping or future extractor |
@@ -19,6 +19,7 @@ The workflow uses four logical namespaces. They are separate Zeebe variables. Th
 ```json
 {
   "workflowContext": {
+    "inboundProfile": {"transport":"KAFKA","id":1,"name":"RECEIVE_CLAIM_PROFILE"},
     "traceContext": {
       "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
       "tracestate": null
@@ -72,6 +73,7 @@ The Kafka listener reads the active connection profile, resolves the process ver
 ```json
 {
   "workflowContext": {
+    "inboundProfile": {"transport":"KAFKA","id":1,"name":"RECEIVE_CLAIM_PROFILE"},
     "traceContext": {
       "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
       "tracestate": null
@@ -142,6 +144,7 @@ The shared handler reads this projection of the activated job:
 ```json
 {
   "workflowContext": {
+    "inboundProfile": {"transport":"KAFKA","id":1,"name":"RECEIVE_CLAIM_PROFILE"},
     "traceContext": {
       "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
       "tracestate": null

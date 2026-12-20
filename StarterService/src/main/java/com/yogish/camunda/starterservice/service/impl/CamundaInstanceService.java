@@ -1,6 +1,7 @@
 package com.yogish.camunda.starterservice.service.impl;
 
 import com.yogish.camunda.common.model.InboundMessage;
+import com.yogish.camunda.common.model.WorkflowContext.Origin;
 import com.yogish.camunda.common.model.MessageStartVariables;
 import com.yogish.camunda.common.model.MessageVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
@@ -34,14 +35,22 @@ public class CamundaInstanceService implements InstanceService {
         return tracing.inSpan("camunda.workflow.start", SpanKind.CLIENT, () -> createInstance(request));
     }
 
+    private static void tagProfile(Origin origin) {
+        if (origin != null) {
+            Span.current().setAttribute("inbound.profile", origin.name());
+            Span.current().setAttribute("inbound.transport", origin.transport());
+        }
+    }
+
     private InstanceStartResponseDto createInstance(StartInstanceCommand request) {
+        tagProfile(request.origin());
         Span span = Span.current();
         span.setAttribute("camunda.process.id", request.workflowName());
         String version = request.workflowVersion();
         CreateProcessInstanceCommandStep2 command = client.newCreateInstanceCommand().bpmnProcessId(request.workflowName().strip());
         CreateProcessInstanceCommandStep3 selected = version == null || version.isBlank() || "LATEST".equalsIgnoreCase(version.strip())
                 ? command.latestVersion() : command.version(parseVersion(version));
-        MessageStartVariables variables = new MessageStartVariables(request.incomingMessage(), tracing.createWorkflowContext());
+        MessageStartVariables variables = new MessageStartVariables(request.incomingMessage(), tracing.createWorkflowContext().withOrigin(request.origin()));
         ProcessInstanceEvent instance = selected.variables(variables).send().join();
         span.setAttribute("camunda.process.instance.key", Long.toString(instance.getProcessInstanceKey()));
         span.setAttribute("camunda.process.version", instance.getVersion());
@@ -58,10 +67,11 @@ public class CamundaInstanceService implements InstanceService {
     @Override
     public MessagePublishedResponse publishStartMessage(CorrelateMessageCommand command) {
         return tracing.inSpan("camunda.message.start", SpanKind.PRODUCER,
-                () -> publish(command, new MessageStartVariables(command.incomingMessage(), tracing.createWorkflowContext())));
+                () -> publish(command, new MessageStartVariables(command.incomingMessage(), tracing.createWorkflowContext().withOrigin(command.origin()))));
     }
 
     private MessagePublishedResponse publish(CorrelateMessageCommand command, Object variables) {
+        tagProfile(command.origin());
         InboundMessage message = command.incomingMessage();
         PublishMessageResponse response = client.newPublishMessageCommand()
                 .messageName(message.messageName())

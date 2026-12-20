@@ -6,6 +6,8 @@ StarterService applies Flyway V2 to PostgreSQL on startup. No business routes ar
 2. Choose **HTTP profiles → New profile**. Pick a URL-safe name, action and definition. For direct starts enter the BPMN process ID. Leave the version empty to use the latest deployment.
 3. Save and activate. Each request resolves the active profile from PostgreSQL. Missing or inactive profiles return 404. A mismatched action returns 400.
 
+Click a profile name to [inspect workflow instances and traces](kafka-inbound.md#profile-history-and-traces). Callback profiles publish to existing workflows and show only publication traces.
+
 ## Example profiles
 
 | Profile name | HTTP action | Definition name | BPMN process ID |

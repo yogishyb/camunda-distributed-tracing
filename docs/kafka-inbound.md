@@ -33,9 +33,24 @@ Deploy [claim-validation.bpmn](../processes/claim-validation.bpmn) with [claim-s
 
 The input mapping parses the raw JSON once and selects only tenantId and revision for DMN lookup. The validator still receives the entire original string. The business tenantId selects a schema and does not set the Zeebe tenant. The sample decision expects ACME and numeric 2.
 
-## Inspect traces
+## Profile history and traces
 
-On **Kafka profiles**, select **View in Jaeger ↗** under a profile name. The new tab searches the local Jaeger UI on port 16686 for up to 20 traces from the last hour, filtered to `starter-service` and the exact `inbound.profile` name. Inactive profiles retain the link for reviewing earlier activity.
+Click a profile name in the Kafka or HTTP list. The dialog shows indexed process instances, newest first, including completed instances. Use **Load older** to continue through Camunda search results and **Refresh** to pick up new starts. A profile can be inactive while its history is still available.
+
+| Action | Destination |
+|---|---|
+| View in Jaeger / Profile traces | StarterService traces filtered by inbound.profile over the last hour |
+| Operate | Local instance detail page for the exact process instance key |
+| Jaeger | Recorded workflow trace ID, or a search around the instance start time when the ID is missing |
+| Filter by key | Jaeger search for both inbound.profile and camunda.process.instance.key, centered on start time |
+
+Kafka and direct HTTP starts put both tags on a single span. Message-start publications receive a message key only. They use the trace link once Camunda indexes a created instance. Callback profiles can open publication traces but do not create instances.
+
+StarterService reads the Camunda search API over REST in batches of 25 and returns only the key, process, version, timestamp, state, incident flag and trace ID. The UI can scan up to four batches per click for sparse matches. No business payload is returned. The start event must preserve workflowContext. New starts carry the profile transport, ID and name inside workflowContext.inboundProfile. For older Kafka starts, the server checks the original root connectionProfileInboundMessage for the name and source ID. Older HTTP runs without profile metadata cannot be attributed reliably. History depends on Camunda indexing and retention. Jaeger sampling and retention are independent. Profiles sharing a name across transports can share a name-only Jaeger search.
+
+### Profile-wide search
+
+On **Kafka profiles** or **HTTP profiles**, select **View in Jaeger ↗** under a profile name. The new tab searches the local Jaeger UI on port 16686 for up to 20 traces from the last hour, filtered to `starter-service` and the exact `inbound.profile` name. Inactive profiles retain the link for reviewing earlier activity.
 
 ## Message contract
 
