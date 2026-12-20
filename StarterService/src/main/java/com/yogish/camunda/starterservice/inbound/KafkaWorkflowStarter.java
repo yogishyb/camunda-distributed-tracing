@@ -92,6 +92,8 @@ class KafkaWorkflowStarter {
                 var instance = selected.variables(input).send().join();
                 log.info("instance created [{}] \n for payload :\n {}",instance.getProcessInstanceKey(),message.payload);
                 String key = Long.toString(instance.getProcessInstanceKey());
+                log.info("Instance Created with ID {} for flow : {}",instance.getProcessInstanceKey(),
+                        instance.getBpmnProcessId());
                 span.setAttribute("camunda.process.instance.key", key);
                 history.record(input.workflowContext().inboundProfile(), instance.getProcessInstanceKey());
                 return key;
