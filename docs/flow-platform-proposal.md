@@ -6,6 +6,10 @@ This document describes a future design. The [current architecture](architecture
 
 [Platform boundaries](#platform-boundaries) · [Gateway internals](#flow-gateway-internals) · [Deployment](#from-draft-to-running) · [Operations](#runtime-control-and-recovery) · [Flow Studio](#flow-studio) · [Delivery plan](#implementation-and-verification)
 
+## Implementation amendment
+
+Create independent FlowGateway and FlowConfig Gradle modules while preserving StarterService. FlowConfig uses GitHub-backed Spring Cloud Config. FlowGateway initially carries forward compatible runtime behavior and legacy console; internal consolidation is incremental. This supersedes earlier instructions to keep the Gateway implementation inside StarterService. New UI, management and security services are deferred.
+
 ## The decision
 
 A developer changes a Kafka topic on a draft connection profile. Saving the draft must leave today's consumer, routing and running instances alone. Only a successful deployment should make the revised configuration eligible for activation.

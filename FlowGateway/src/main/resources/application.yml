@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: flow-gateway
+  profiles:
+    default: local
+  config:
+    import: "configserver:${FLOW_CONFIG_URL:http://localhost:8888}"

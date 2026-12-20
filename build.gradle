@@ -79,7 +79,7 @@ subprojects {
 
     apply plugin: 'org.springframework.boot'
     dependencies {
-        implementation project(':common-library')
+        if (project.name != 'FlowConfig') implementation project(':common-library')
         implementation 'org.springframework.boot:spring-boot-starter'
     }
 
@@ -135,4 +135,41 @@ project(':DataTransformerWorker') {
 
     sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/BPMN')
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
+}
+
+project(':FlowGateway') {
+    sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/FORMS')
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-initiatioon-flow')
+    sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
+    sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/BPMN')
+    springBoot { mainClass = 'com.yogish.camunda.starterservice.StarterServiceApplication' }
+    dependencies {
+        implementation 'org.springframework.boot:spring-boot-starter-web'
+        implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+        implementation 'org.springframework.kafka:spring-kafka'
+        implementation 'org.flywaydb:flyway-core'
+        runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+        runtimeOnly 'org.postgresql:postgresql'
+        testImplementation 'org.springframework.kafka:spring-kafka-test'
+        testImplementation('org.camunda.feel:feel-engine:1.22.1:scala-shaded') { transitive = false }
+        testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
+        implementation 'org.springframework.boot:spring-boot-starter-validation'
+        implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
+        // Standalone WebhookTracingDemo uses the exporter directly.
+        implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
+    }
+}
+
+
+project(':FlowGateway') {
+    dependencyManagement {
+        imports { mavenBom 'org.springframework.cloud:spring-cloud-dependencies:2025.0.0' }
+    }
+    dependencies {
+        implementation 'org.springframework.cloud:spring-cloud-starter-config'
+        implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    }
+    tasks.withType(Test).configureEach {
+        systemProperty 'spring.cloud.config.enabled', 'false'
+    }
 }

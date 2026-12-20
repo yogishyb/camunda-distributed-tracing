@@ -8,6 +8,22 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
+## Flow Gateway migration
+
+```mermaid
+flowchart LR
+    Git[GitHub configuration] --> Config[Flow Config]
+    Config --> Gateway[Flow Gateway]
+    Kafka --> Gateway
+    HTTP --> Gateway
+    Gateway --> DB[(Gateway PostgreSQL)]
+    Gateway --> Zeebe
+    Zeebe --> Workers[Flow Workers]
+    Starter[StarterService - retained] --> Zeebe
+```
+
+[Flow Gateway](FlowGateway/README.md) is the independent runtime migration baseline. [Flow Config](FlowConfig/README.md) supplies Git-backed configuration. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred.
+
 ## Why this project exists
 
 **The problem.** A payment arrives through Kafka and the starter successfully creates a Camunda process instance. Minutes later, the customer still has no confirmation email. Did validation fail, is a job waiting for a worker, or did the SMTP call time out?
