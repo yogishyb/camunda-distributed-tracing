@@ -3,7 +3,8 @@ package com.yogish.camunda.flowgateway.tracing;
 import com.yogish.camunda.common.model.MessageStartVariables;
 import com.yogish.camunda.common.tracing.WorkflowTracing;
 import com.yogish.camunda.flowgateway.controller.InstanceController;
-import com.yogish.camunda.flowgateway.inbound.HttpProfiles;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfileResolver;
+import com.yogish.camunda.flowgateway.inbound.RuntimeDispatcher;
 import com.yogish.camunda.flowgateway.inbound.ProfileInstances;
 import com.yogish.camunda.flowgateway.service.impl.CamundaInstanceService;
 import com.yogish.camunda.flowgateway.workflow.adapter.camunda.CamundaWorkflowEngine;
@@ -49,7 +50,7 @@ class FlowGatewayTracingTest {
             clearInvocations(selected);
 
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                    new InstanceController(new CamundaInstanceService(new CamundaWorkflowEngine(client, tracing, mock(ProfileInstances.class))), mock(HttpProfiles.class)))
+                    new InstanceController(new CamundaInstanceService(new CamundaWorkflowEngine(client, tracing, mock(ProfileInstances.class))), mock(RuntimeProfileResolver.class), mock(RuntimeDispatcher.class)))
                     .addFilters(new WorkflowTraceFilter(tracing)).build();
             MvcResult result = mvc.perform(multipart("/start/file")
                     .file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))

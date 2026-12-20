@@ -5,8 +5,6 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 
 final class InboundPayload {
-    static final int MAX_BYTES = 262_144;
-
     private InboundPayload() {}
 
     static String decode(byte[] bytes) {

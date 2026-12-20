@@ -173,7 +173,7 @@ Phase one retains the existing StarterService Gradle module, static console and 
 
 ## Flow Gateway internals
 
-### Current code and proposed ownership
+### Legacy code and proposed ownership
 
 | Current implementation | Proposed responsibility |
 |---|---|
@@ -431,9 +431,23 @@ Studio should label environment, artifact version, deployed revision and approva
 
 ### Flow Gateway only
 
-**Current implementation on `feature/flow-gateway-config`:** independent application namespace and startup class; separated Kafka record conversion, profile uploads and Camunda command adapter; startup restoration and periodic activation reconciliation; application property configuration separated from PostgreSQL profile records. Legacy routes and both existing message envelope shapes are retained. The typed runtime profile reader, full envelope normalization, durable replay/idempotency policy and end-to-end verification are still open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
+**Current implementation on `feature/flow-gateway-config`:** independent application namespace; Kafka and HTTP adapters, profile uploads and Camunda command adapter; periodic activation and source reconciliation. `RuntimeProfile` identifies profiles by transport and ID, models source settings, message bindings and direct / message-start / callback actions, and is resolved from existing PostgreSQL stores by `RuntimeProfileResolver`. All profile-based intake uses `InboundEnvelope` and `RuntimeDispatcher`. The dispatcher selects the configured pinned/latest version or message action; `BpmnInboundVariables` translates the common internal envelope into the existing HTTP or Kafka/manual BPMN wire shape. Profile-free manual test endpoints retain their explicit workflow and `@manual` contract through the existing engine port. History resolves the same transport-qualified identity, including inactive profiles. No database schema or published endpoint changes were required; application properties remain separate in FlowConfig. Source changes cause listener replacement and stale-source records are not dispatched under a new profile binding. Durable replay/idempotency policy, failure handling and live end-to-end verification are still open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
 
-**Verification (Java 21):** FlowGateway and FlowConfig executable JARs built successfully. FlowGateway ran 56 tests; 50 passed, including the Kafka/PostgreSQL integration, new profile-dispatch tests, HTTP API, history and tracing tests. Six existing BPMN contract assertions failed in `PaymentOutputTest` and `WorkflowContractTest`; the identical six failures were reproduced by running these tests in unchanged StarterService. The mismatches concern `workerResult` versus `workerOutputData`, expected prior-output mappings, and the payment workflow's service-task count. Resolve the intended shared BPMN/worker contract before release; do not simply weaken the assertions. A live Camunda payment end-to-end test remains open.
+```mermaid
+flowchart LR
+    K[Kafka listener] --> A[Inbound envelope]
+    H[HTTP intake] --> A
+    U[Profile upload] --> A
+    DB[(PostgreSQL profiles)] --> R[Runtime profile resolver]
+    A --> D[Runtime dispatcher]
+    R --> D
+    D --> M[BPMN compatibility mapping]
+    M --> W[WorkflowEngine]
+    W --> C[Camunda adapter]
+```
+
+
+**Verification (Java 21):** FlowGateway executable JAR rebuilt successfully; FlowConfig was built and its GitHub-backed config endpoint verified in the preceding change set. The unified runtime refactor ran 59 tests; 53 passed, including Kafka/PostgreSQL intake, retry, source-change reconciliation, same-ID Kafka/HTTP resolution, direct/pinned/latest routing, HTTP message actions, upload compatibility, history and tracing tests. Six existing BPMN contract assertions failed in `PaymentOutputTest` and `WorkflowContractTest`; the identical six failures were reproduced by running these tests in unchanged StarterService. There are no new failing tests. The mismatches concern `workerResult` versus `workerOutputData`, expected prior-output mappings, and the payment workflow's service-task count. Resolve the intended shared BPMN/worker contract before release; do not simply weaken the assertions. A live Camunda payment end-to-end test remains open.
 
 | Change set | Work | Exit criteria |
 |---|---|---|

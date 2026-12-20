@@ -15,14 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 class InstanceHistory {
     private static final int PAGE = 25;
     private final CamundaClient client;
-    private final ProfileStore kafka;
-    private final HttpProfiles http;
+    private final RuntimeProfileResolver profiles;
     private final ProfileInstances history;
 
-    InstanceHistory(CamundaClient client, ProfileStore kafka, HttpProfiles http, ProfileInstances history) {
+    InstanceHistory(CamundaClient client, RuntimeProfileResolver profiles, ProfileInstances history) {
         this.client = client;
-        this.kafka = kafka;
-        this.http = http;
+        this.profiles = profiles;
         this.history = history;
     }
 
@@ -32,16 +30,20 @@ class InstanceHistory {
 
     @GetMapping("/profiles/{id}/instances")
     History kafka(@PathVariable long id, @RequestParam(required=false) String after) {
-        var p = kafka.get(id);
-        return search(new Origin("KAFKA", id, p.name()), false, after);
+        var p = profile(RuntimeProfile.Transport.KAFKA, id);
+        return search(p.origin(), false, after);
     }
 
     @GetMapping("/http/{id}/instances")
     History http(@PathVariable long id, @RequestParam(required=false) String after) {
-        var p = http.routes(null).stream().filter(r -> r.id() == id).findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (p.mode() == HttpProfiles.Mode.CALLBACK) return new History(List.of(), null);
-        return search(new Origin("HTTP", id, p.name()), p.mode() == HttpProfiles.Mode.MESSAGE_START, after);
+        var p = profile(RuntimeProfile.Transport.HTTP, id);
+        if (p.action() instanceof RuntimeProfile.Callback) return new History(List.of(), null);
+        return search(p.origin(), p.action() instanceof RuntimeProfile.MessageStart, after);
+    }
+
+    private RuntimeProfile profile(RuntimeProfile.Transport transport, long id) {
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile missing");
+        return profiles.find(new RuntimeProfile.Ref(transport, id));
     }
 
     History search(Origin profile, boolean messageStart, String after) {

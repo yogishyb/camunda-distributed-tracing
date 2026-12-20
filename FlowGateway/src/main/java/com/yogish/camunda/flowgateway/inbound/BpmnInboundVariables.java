@@ -1,0 +1,34 @@
+package com.yogish.camunda.flowgateway.inbound;
+
+import com.yogish.camunda.common.model.InboundMessage;
+import com.yogish.camunda.common.model.MessageStartVariables;
+import com.yogish.camunda.common.model.WorkflowContext;
+import java.time.Instant;
+import java.util.Map;
+
+/** Compatibility projection: preserve the two currently deployed message shapes. */
+public final class BpmnInboundVariables {
+    private BpmnInboundVariables() {}
+
+    public record ProfileMessage(String messageId, String connectionProfileName, int messageVersion,
+                                String sourceType, String payload, Map<String,String> headers,
+                                InboundEnvelope.KafkaMetadata sourceMetadata, Instant receivedAt) {}
+
+    public record ProfileStart(Map<String, ProfileMessage> connectionProfileInboundMessage,
+                               WorkflowContext workflowContext) {}
+
+    public static InboundMessage httpMessage(String messageName, InboundEnvelope envelope) {
+        if (envelope.source() != InboundEnvelope.Source.HTTP)
+            throw new IllegalArgumentException("Expected HTTP message");
+        return new InboundMessage(envelope.messageId(), messageName, envelope.contentType(),
+                envelope.payload(), envelope.attributes(), envelope.receivedAt());
+    }
+
+    static Object directStart(RuntimeProfile profile, InboundEnvelope envelope, WorkflowContext context) {
+        if (envelope.source() == InboundEnvelope.Source.HTTP)
+            return new MessageStartVariables(httpMessage(profile.message().name(), envelope), context);
+        var message = new ProfileMessage(envelope.messageId(), profile.name(), profile.message().version(),
+                envelope.source().name(), envelope.payload(), envelope.headers(), envelope.sourceMetadata(), envelope.receivedAt());
+        return new ProfileStart(Map.of(profile.message().name(), message), context);
+    }
+}

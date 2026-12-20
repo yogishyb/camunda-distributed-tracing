@@ -1,7 +1,7 @@
 package com.yogish.camunda.flowgateway.inbound;
 
-import com.yogish.camunda.flowgateway.inbound.ProfileWorkflowStarter.Metadata;
-import com.yogish.camunda.flowgateway.inbound.ProfileWorkflowStarter.Message;
+import com.yogish.camunda.flowgateway.inbound.InboundEnvelope.KafkaMetadata;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfile.KafkaSource;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -10,23 +10,23 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Component;
 
-/** Maps Kafka transport metadata into the existing profile message contract. */
+/** Maps Kafka transport metadata into the common runtime envelope. */
 @Slf4j
 @Component
 class KafkaMessageAdapter {
-    private final ProfileWorkflowStarter starter;
+    private final RuntimeDispatcher dispatcher;
 
-    KafkaMessageAdapter(ProfileWorkflowStarter starter) {
-        this.starter = starter;
+    KafkaMessageAdapter(RuntimeDispatcher dispatcher) {
+        this.dispatcher = dispatcher;
     }
 
-    void start(Profile profile, ConsumerRecord<byte[],byte[]> record) {
+    void start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record) {
         if (record.value() == null) {
             log.warn("Skipping Kafka tombstone (null value) for profile {}, topic {}, partition {}, offset {}",
                     profile.id(), record.topic(), record.partition(), record.offset());
             return;
         }
-        if (record.value().length > InboundPayload.MAX_BYTES)
+        if (record.value().length > InboundEnvelope.MAX_PAYLOAD_BYTES)
             throw new IllegalArgumentException("Oversized Kafka payload");
         Map<String,String> headers = new LinkedHashMap<>();
         record.headers().forEach(h -> {
@@ -38,12 +38,13 @@ class KafkaMessageAdapter {
                 }
             }
         });
-        var metadata = new Metadata(profile.cluster(), record.topic(), record.partition(), record.offset(),
+        if (!(profile.source() instanceof KafkaSource source)) throw new IllegalArgumentException("Expected Kafka profile");
+        var metadata = new KafkaMetadata(source.cluster(), record.topic(), record.partition(), record.offset(),
                 record.key() == null ? null : Base64.getEncoder().encodeToString(record.key()));
         String id = profile.id() + ":" + record.topic() + ":" + record.partition() + ":" + record.offset();
-        var message = new Message(id, profile.name(), profile.messageVersion(), "KAFKA",
-                InboundPayload.decode(record.value()), headers, metadata, Instant.now());
-        starter.dispatch(profile, message, "KAFKA");
+        var message = new InboundEnvelope(id, InboundEnvelope.Source.KAFKA, "text/plain",
+                InboundPayload.decode(record.value()), Map.of(), headers, metadata, Instant.now());
+        dispatcher.start(profile, message);
     }
 
 }

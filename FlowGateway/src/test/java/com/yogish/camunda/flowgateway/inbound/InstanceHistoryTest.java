@@ -46,7 +46,7 @@ class InstanceHistoryTest {
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort())).build()) {
             var store = mock(ProfileInstances.class);
             when(store.page(origin, 42, 26)).thenReturn(List.of(new ProfileInstances.Entry(30, Long.parseLong(key))));
-            var api = new InstanceHistory(client, mock(ProfileStore.class), mock(HttpProfiles.class), store);
+            var api = new InstanceHistory(client, mock(RuntimeProfileResolver.class), store);
             var page = api.search(origin, false, "42");
             assertEquals(key, page.instances().getFirst().key());
             assertEquals(1, requests.size());

@@ -22,7 +22,7 @@ flowchart LR
     Starter[StarterService - retained] --> Zeebe
 ```
 
-[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state and history remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred.
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state and history remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter.
 
 | Module | Responsibility |
 |---|---|

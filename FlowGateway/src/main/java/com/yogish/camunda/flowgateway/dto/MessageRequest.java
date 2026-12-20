@@ -5,15 +5,18 @@ import com.yogish.camunda.common.model.InboundMessage;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.time.Instant;
+import com.yogish.camunda.flowgateway.inbound.InboundEnvelope;
+import com.yogish.camunda.flowgateway.inbound.BpmnInboundVariables;
 import java.util.Map;
-import java.util.UUID;
 
 public record MessageRequest(@Size(max = 128) String messageId,
                              @NotBlank String payload,
                              @Size(max = 64) Map<@NotBlank String, @NotNull JsonNode> attributes) {
+    public InboundEnvelope toEnvelope() {
+        return InboundEnvelope.http(messageId, payload, attributes);
+    }
+
     public InboundMessage toMessage(String messageName) {
-        String id = messageId == null || messageId.isBlank() ? UUID.randomUUID().toString() : messageId.strip();
-        return new InboundMessage(id, messageName, "application/json", payload, attributes, Instant.now());
+        return BpmnInboundVariables.httpMessage(messageName, toEnvelope());
     }
 }

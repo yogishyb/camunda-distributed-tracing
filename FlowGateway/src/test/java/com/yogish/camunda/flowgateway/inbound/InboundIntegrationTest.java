@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Test;
 import com.yogish.camunda.flowgateway.controller.InstanceController;
 import com.yogish.camunda.flowgateway.service.InstanceService;
 import com.yogish.camunda.flowgateway.workflow.adapter.camunda.CamundaWorkflowEngine;
+import com.yogish.camunda.flowgateway.workflow.WorkflowEngine;
+import com.yogish.camunda.common.model.WorkflowContext;
+import com.yogish.camunda.common.model.MessageStartVariables;
+import java.util.function.Function;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.mockito.ArgumentCaptor;
@@ -48,7 +52,7 @@ class InboundIntegrationTest {
 
     @Test
     void activatedProfileConsumesAndRestoresFromPostgres() throws Exception {
-        var kafka = new EmbeddedKafkaKraftBroker(1, 1, "claims");
+        var kafka = new EmbeddedKafkaKraftBroker(1, 1, "claims", "claims-next");
         try (var pg = EmbeddedPostgres.builder().setServerConfig("unix_socket_directories", "").start()) {
             kafka.afterPropertiesSet();
             var ds = pg.getPostgresDatabase();
@@ -59,15 +63,16 @@ class InboundIntegrationTest {
             var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
             var client = mock(CamundaClient.class, RETURNS_DEEP_STUBS);
             var selected = client.newCreateInstanceCommand().bpmnProcessId("kafka-intake").version(3);
-            when(selected.variables(any(ProfileWorkflowStarter.Start.class)).send().join())
+            when(selected.variables(any(BpmnInboundVariables.ProfileStart.class)).send().join())
                     .thenThrow(new RuntimeException("Temporary broker failure"))
                     .thenReturn(mock(ProcessInstanceEvent.class));
             clearInvocations(selected);
             var history = new ProfileInstances(new JdbcTemplate(ds));
             var tracing = new WorkflowTracing(OpenTelemetry.noop());
-            var starter = new ProfileWorkflowStarter(new CamundaWorkflowEngine(client, tracing, history), tracing);
-            var listeners = new InboundListeners(store, clusters, new KafkaMessageAdapter(starter));
+            var dispatcher = new RuntimeDispatcher(new CamundaWorkflowEngine(client, tracing, history), tracing);
             var http = new HttpProfiles(new JdbcTemplate(ds));
+            var resolver = new RuntimeProfileResolver(store, http);
+            var listeners = new InboundListeners(store, clusters, new KafkaMessageAdapter(dispatcher), resolver);
             var api = new InboundApi(store, listeners, clusters, http);
             var mvc = MockMvcBuilders.standaloneSetup(api).build();
             try (var producer = new KafkaProducer<String,String>(
@@ -76,7 +81,12 @@ class InboundIntegrationTest {
                         {"name":"CLAIM_RECEIVED","version":1,"sample":{"claimId":"C001"}}
                         """)).andExpect(status().isCreated());
                 var service = mock(InstanceService.class);
-                var starts = MockMvcBuilders.standaloneSetup(new InstanceController(service, http)).build();
+                var httpEngine = mock(WorkflowEngine.class);
+                when(httpEngine.start(anyString(), anyString(), any(), any())).thenReturn(new WorkflowEngine.StartResult(123, "claim-process", 2));
+                when(httpEngine.publishStartMessage(any())).thenReturn(new WorkflowEngine.MessageReceipt("start", 124));
+                when(httpEngine.publishCallback(any())).thenReturn(new WorkflowEngine.MessageReceipt("callback", 125));
+                var starts = MockMvcBuilders.standaloneSetup(new InstanceController(service, resolver,
+                        new RuntimeDispatcher(httpEngine, tracing))).build();
                 mvc.perform(post("/api/inbound/http").contentType("application/json").content("""
                         {"name":"claims","mode":"DIRECT","messageId":1,"workflow":"claim-process","workflowVersion":2}
                         """)).andExpect(status().isCreated());
@@ -86,13 +96,16 @@ class InboundIntegrationTest {
                         .andExpect(status().isNoContent());
                 starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
                         .andExpect(status().isOk());
-                verify(service).startInstance(argThat(c -> c.workflowName().equals("claim-process")
-                        && c.workflowVersion().equals("2") && c.origin().name().equals("claims")
-                        && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                var originHttp = new WorkflowContext.Origin("HTTP", 1, "claims");
+                ArgumentCaptor<Function<WorkflowContext, ?>> httpVariables = ArgumentCaptor.captor();
+                verify(httpEngine).start(eq("claim-process"), eq("2"), eq(originHttp), httpVariables.capture());
+                var httpStart = (MessageStartVariables) httpVariables.getValue().apply(new WorkflowContext(null, originHttp));
+                assertEquals("CLAIM_RECEIVED", httpStart.connectionProfileInboundMessage().get("CLAIM_RECEIVED").messageName());
                 starts.perform(multipart("/ingestion/claims").file("payloadFile", "{}".getBytes(StandardCharsets.UTF_8))
                         .param("attributes", "{\"revision\":2}")).andExpect(status().isOk());
-                verify(service).startInstance(argThat(c -> c.incomingMessage().attributes().containsKey("revision")
-                        && c.incomingMessage().attributes().get("revision").intValue() == 2));
+                verify(httpEngine, times(2)).start(eq("claim-process"), eq("2"), eq(originHttp), httpVariables.capture());
+                var fileStart = (MessageStartVariables) httpVariables.getValue().apply(new WorkflowContext(null, originHttp));
+                assertEquals(2, fileStart.connectionProfileInboundMessage().get("CLAIM_RECEIVED").attributes().get("revision").intValue());
                 http.activate(1,false);
                 starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
                         .andExpect(status().isNotFound());
@@ -107,15 +120,22 @@ class InboundIntegrationTest {
                     starts.perform(post("/ingestion/" + alias).contentType("application/json").content("{}"))
                             .andExpect(status().isBadRequest());
                 }
-                verify(service).publishStartMessage(argThat(c -> c.origin().name().equals("test-MESSAGE_START")
+                verify(httpEngine).publishStartMessage(argThat(c -> c.origin().name().equals("test-MESSAGE_START")
                         && c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
-                verify(service).publishMessage(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
+                verify(httpEngine).publishCallback(argThat(c -> c.incomingMessage().messageName().equals("CLAIM_RECEIVED")));
                 assertTrue(api.metadata("local").topics().contains("claims"));
                 mvc.perform(post("/api/inbound/profiles").contentType("application/json").content("""
                         {"name":"Claims","cluster":"local","topic":"claims","groupId":"claim-test",
                          "messageId":1,"workflow":"kafka-intake","workflowVersion":3}
                         """)).andExpect(status().isCreated());
                 assertEquals("Inactive", api.profiles().getFirst().status());
+                // Kafka and HTTP may share a numeric ID but are distinct runtime profiles.
+                var kafkaProfile = resolver.find(new RuntimeProfile.Ref(RuntimeProfile.Transport.KAFKA, 1));
+                var httpProfile = resolver.find(new RuntimeProfile.Ref(RuntimeProfile.Transport.HTTP, 1));
+                assertNotEquals(kafkaProfile.ref(), httpProfile.ref());
+                assertEquals(new RuntimeProfile.DirectStart("kafka-intake", 3), kafkaProfile.action());
+                assertEquals(new RuntimeProfile.DirectStart("claim-process", 2), httpProfile.action());
+                assertEquals(kafkaProfile.message(), httpProfile.message());
                 mvc.perform(put("/api/inbound/profiles/1/active").contentType("application/json")
                         .content("true")).andExpect(status().isNoContent());
                 awaitListening(api);
@@ -127,13 +147,13 @@ class InboundIntegrationTest {
                         return offsets.containsKey(partition) && offsets.get(partition).offset() == 1L;
                     });
                 }
-                verify(selected, never()).variables(any(ProfileWorkflowStarter.Start.class));
+                verify(selected, never()).variables(any(BpmnInboundVariables.ProfileStart.class));
                 assertEquals("Listening", api.profiles().getFirst().status());
                 String value = "{\"claimId\":\"C001\"}";
                 var record = new ProducerRecord<>("claims", "key", value);
                 record.headers().add("tenantId", "ACME".getBytes(StandardCharsets.UTF_8));
                 producer.send(record).get();
-                var captured = ArgumentCaptor.forClass(ProfileWorkflowStarter.Start.class);
+                var captured = ArgumentCaptor.forClass(BpmnInboundVariables.ProfileStart.class);
                 verify(selected, timeout(25000).times(2)).variables(captured.capture());
                 var first = captured.getAllValues().getFirst().connectionProfileInboundMessage().get("CLAIM_RECEIVED");
                 assertEquals(first.messageId(), captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED").messageId());
@@ -171,6 +191,15 @@ class InboundIntegrationTest {
                 assertEquals("Stopped", api.profiles().getFirst().status());
                 listeners.reconcile();
                 awaitListening(api);
+                // Source edits are not currently exposed by the legacy API, but reconciliation
+                // must not continue listening to a stale source if the persisted row changes.
+                new JdbcTemplate(ds).update("update inbound_profile set topic=? where id=?", "claims-next", 1L);
+                listeners.reconcile();
+                awaitListening(api);
+                producer.send(new ProducerRecord<>("claims-next", "new-key", value)).get();
+                verify(selected, timeout(15000).times(4)).variables(captured.capture());
+                assertEquals("claims-next", captured.getValue().connectionProfileInboundMessage().get("CLAIM_RECEIVED")
+                        .sourceMetadata().topic());
                 listeners.setActive(1, false);
                 assertEquals("Inactive", api.profiles().getFirst().status());
             } finally {

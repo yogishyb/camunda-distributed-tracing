@@ -1,5 +1,7 @@
 package com.yogish.camunda.flowgateway.inbound;
 
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfile.Ref;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfile.Transport;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -8,38 +10,28 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/inbound")
 class ProfileUploadApi {
-    private final ProfileStore store;
-    private final HttpProfiles http;
-    private final ProfileWorkflowStarter starter;
+    private final RuntimeProfileResolver resolver;
+    private final RuntimeDispatcher dispatcher;
 
-    ProfileUploadApi(ProfileStore store, HttpProfiles http, ProfileWorkflowStarter starter) {
-        this.store = store;
-        this.http = http;
-        this.starter = starter;
+    ProfileUploadApi(RuntimeProfileResolver resolver, RuntimeDispatcher dispatcher) {
+        this.resolver = resolver;
+        this.dispatcher = dispatcher;
     }
 
     @PostMapping(value = "/{kind:profiles|http}/{id}/upload", consumes = "multipart/form-data")
     Map<String,String> upload(@PathVariable String kind, @PathVariable long id,
                              @RequestParam("payload") org.springframework.web.multipart.MultipartFile file)
             throws java.io.IOException {
-        if (file.getSize() > 262144) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
-        boolean kafka = kind.equals("profiles");
-        Profile profile;
-        if (kafka) {
-            profile = store.get(id);
-        } else {
-            var route = http.routes(null).stream().filter(r -> r.id() == id).findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            if (route.mode() != HttpProfiles.Mode.DIRECT)
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Requires a direct workflow");
-            profile = new Profile(id, route.name(), null, null, null, route.message(),
-                    route.messageVersion(), route.workflow(), route.workflowVersion(), route.active());
-        }
-        if (!profile.active()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Profile inactive");
+        if (file.getSize() > InboundEnvelope.MAX_PAYLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile missing");
+        var profile = resolver.resolveUpload(new Ref(kind.equals("profiles") ? Transport.KAFKA : Transport.HTTP, id));
+        InboundEnvelope message;
         try {
-            return Map.of("instanceId", starter.upload(profile, file.getBytes(), kafka ? "KAFKA" : "HTTP"));
+            message = InboundEnvelope.upload(file.getBytes());
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a nonempty UTF-8 payload");
         }
+        var result = dispatcher.start(profile, message);
+        return Map.of("instanceId", Long.toString(result.instanceKey()));
     }
 }

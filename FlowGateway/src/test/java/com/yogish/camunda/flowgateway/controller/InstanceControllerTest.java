@@ -1,12 +1,17 @@
 package com.yogish.camunda.flowgateway.controller;
 
 import com.yogish.camunda.flowgateway.dto.response.InstanceStartResponseDto;
-import com.yogish.camunda.flowgateway.dto.response.MessagePublishedResponse;
 import com.yogish.camunda.flowgateway.service.InstanceService;
 import com.yogish.camunda.flowgateway.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.flowgateway.service.StartInstanceCommand;
 import java.nio.charset.StandardCharsets;
-import com.yogish.camunda.flowgateway.inbound.HttpProfiles;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfile;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfile.*;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfileResolver;
+import com.yogish.camunda.flowgateway.inbound.RuntimeDispatcher;
+import com.yogish.camunda.flowgateway.workflow.WorkflowEngine;
+import com.yogish.camunda.common.tracing.WorkflowTracing;
+import io.opentelemetry.api.OpenTelemetry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,18 +29,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class InstanceControllerTest {
     private final InstanceService service = mock(InstanceService.class);
+    private final WorkflowEngine engine = mock(WorkflowEngine.class);
     private MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        HttpProfiles profiles = mock(HttpProfiles.class);
-        when(profiles.resolve("start")).thenReturn(new HttpProfiles.Route(1, "start",
-                HttpProfiles.Mode.MESSAGE_START, "paymentReceived", 1, null, null, true));
-        when(profiles.resolve("approval")).thenReturn(new HttpProfiles.Route(2, "approval",
-                HttpProfiles.Mode.CALLBACK, "paymentApproved", 1, null, null, true));
-        when(profiles.resolve("settlement")).thenReturn(new HttpProfiles.Route(3, "settlement",
-                HttpProfiles.Mode.CALLBACK, "paymentSettled", 1, null, null, true));
-        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, profiles)).build();
+        RuntimeProfileResolver profiles = mock(RuntimeProfileResolver.class);
+        when(profiles.resolveHttpMessage("start")).thenReturn(new RuntimeProfile(1, "start", true,
+                new HttpSource(), new MessageBinding("paymentReceived", 1), new MessageStart()));
+        when(profiles.resolveHttpMessage("approval")).thenReturn(new RuntimeProfile(2, "approval", true,
+                new HttpSource(), new MessageBinding("paymentApproved", 1), new Callback()));
+        when(profiles.resolveHttpMessage("settlement")).thenReturn(new RuntimeProfile(3, "settlement", true,
+                new HttpSource(), new MessageBinding("paymentSettled", 1), new Callback()));
+        mvc = MockMvcBuilders.standaloneSetup(new InstanceController(service, profiles,
+                new RuntimeDispatcher(engine, new WorkflowTracing(OpenTelemetry.noop())))).build();
+        when(engine.publishCallback(any())).thenAnswer(call ->
+                new WorkflowEngine.MessageReceipt(call.<com.yogish.camunda.flowgateway.service.CorrelateMessageCommand>getArgument(0).incomingMessage().messageId(), 25L));
+        when(engine.publishStartMessage(any())).thenReturn(new WorkflowEngine.MessageReceipt("started", 26L));
     }
 
     @Test
@@ -69,11 +79,10 @@ class InstanceControllerTest {
 
     @Test
     void acceptsMessagesWithoutPromisingCorrelation() throws Exception {
-        when(service.publishMessage(any())).thenReturn(new MessagePublishedResponse("m", "25"));
         mvc.perform(post("/messages/approval").contentType("application/json").content("""
                 {"correlationKey":"p1","incomingMessage":{"messageId":"m","payload":"{}"}}
                 """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.messageKey").value("25"));
-        verify(service).publishMessage(argThat(command -> command.timeToLive().isZero()
+        verify(engine).publishCallback(argThat(command -> command.timeToLive().isZero()
                 && command.incomingMessage().messageName().equals("paymentApproved")));
     }
 
@@ -86,9 +95,9 @@ class InstanceControllerTest {
                 .andExpect(status().isAccepted());
         mvc.perform(post("/messages/settlement").contentType("application/json").content(body))
                 .andExpect(status().isAccepted());
-        verify(service).publishStartMessage(argThat(command ->
+        verify(engine).publishStartMessage(argThat(command ->
                 command.incomingMessage().messageName().equals("paymentReceived")));
-        verify(service).publishMessage(argThat(command ->
+        verify(engine).publishCallback(argThat(command ->
                 command.incomingMessage().messageName().equals("paymentSettled")));
     }
 
@@ -97,7 +106,7 @@ class InstanceControllerTest {
         mvc.perform(post("/messages/approval").contentType("application/json").content("""
                 {"correlationKey":"","ttlSeconds":-5,"incomingMessage":{"payload":"{}"}}
                 """)).andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 
     @Test
@@ -106,7 +115,7 @@ class InstanceControllerTest {
                 .andExpect(status().isUnsupportedMediaType());
         mvc.perform(post("/start/file").contentType("application/json").content("{}"))
                 .andExpect(status().isUnsupportedMediaType());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 
     @Test
@@ -136,7 +145,7 @@ class InstanceControllerTest {
         mvc.perform(multipart("/start/file").file("payloadFile", new byte[]{1})
                 .param("workflowName", "CLAIM_VALIDATION_WF").param("attributes", raw))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 
     @Test
@@ -159,7 +168,7 @@ class InstanceControllerTest {
         mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", "{}".getBytes(StandardCharsets.UTF_8)))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("clientCode", "CLIENT-A"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 
     @Test
@@ -175,7 +184,7 @@ class InstanceControllerTest {
         mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[]{(byte) 0xff}))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("attributes", "{\"clientCode\":\"CLIENT-A\",\"schemaId\":\"PAYMENT-V1\"}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 
     @Test
@@ -183,6 +192,6 @@ class InstanceControllerTest {
         mvc.perform(multipart("/start/file").file(new MockMultipartFile("payloadFile", new byte[262_145]))
                 .param("workflowName", "PAYMENT_PROCESSOR").param("attributes", "{\"clientCode\":\"CLIENT-A\",\"schemaId\":\"PAYMENT-V1\"}"))
                 .andExpect(status().isPayloadTooLarge());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, engine);
     }
 }

@@ -6,15 +6,15 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.yogish.camunda.flowgateway.inbound.HttpProfiles;
-import com.yogish.camunda.common.model.WorkflowContext.Origin;
+import com.yogish.camunda.flowgateway.inbound.InboundEnvelope;
+import com.yogish.camunda.flowgateway.inbound.RuntimeProfileResolver;
+import com.yogish.camunda.flowgateway.inbound.RuntimeDispatcher;
 import com.yogish.camunda.flowgateway.dto.CorrelationRequest;
 import com.yogish.camunda.flowgateway.dto.MessageRequest;
 import com.yogish.camunda.flowgateway.dto.StartInstanceDto;
 import com.yogish.camunda.flowgateway.dto.StartRequest;
 import com.yogish.camunda.flowgateway.dto.response.InstanceStartResponseDto;
 import com.yogish.camunda.flowgateway.dto.response.MessagePublishedResponse;
-import com.yogish.camunda.flowgateway.service.CorrelateMessageCommand;
 import com.yogish.camunda.flowgateway.service.InstanceService;
 import com.yogish.camunda.flowgateway.service.InvalidWorkflowVersionException;
 import com.yogish.camunda.flowgateway.service.StartInstanceCommand;
@@ -45,11 +45,13 @@ public class InstanceController {
             .readerFor(new TypeReference<Map<String, JsonNode>>() {});
     private final InstanceService instanceService;
 
-    private final HttpProfiles profiles;
+    private final RuntimeProfileResolver profiles;
+    private final RuntimeDispatcher dispatcher;
 
-    public InstanceController(InstanceService instanceService, HttpProfiles profiles) {
+    public InstanceController(InstanceService instanceService, RuntimeProfileResolver profiles, RuntimeDispatcher dispatcher) {
         this.profiles = profiles;
         this.instanceService = instanceService;
+        this.dispatcher = dispatcher;
     }
 
     @PostMapping(path = "/start/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -64,7 +66,7 @@ public class InstanceController {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payloadFile is required");
         }
-        if (file.getSize() > 262_144) {
+        if (file.getSize() > InboundEnvelope.MAX_PAYLOAD_BYTES) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Payload exceeds 256 KiB");
         }
         String payload;
@@ -121,39 +123,28 @@ public class InstanceController {
     }
 
     private InstanceStartResponseDto startProfile(String profile, MessageRequest message) {
-        var route = profiles.resolve(profile);
-        if (route.mode() != HttpProfiles.Mode.DIRECT)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a direct start profile");
+        var route = profiles.resolveHttpDirect(profile);
         checkSize(message);
-        return instanceService.startInstance(new StartInstanceCommand(route.workflow(),
-                route.workflowVersion() == null ? "LATEST" : route.workflowVersion().toString(),
-                message.toMessage(route.message()), new Origin("HTTP", route.id(), route.name())));
+        var result = dispatcher.start(route, message.toEnvelope());
+        return new InstanceStartResponseDto(Long.toString(result.instanceKey()), result.workflowName(), result.workflowVersion());
     }
 
     @PostMapping(path = "/messages/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public MessagePublishedResponse publish(@PathVariable String profile,
                                               @Valid @RequestBody CorrelationRequest request) {
-        var route = profiles.resolve(profile);
-        return switch (route.mode()) {
-            case MESSAGE_START -> instanceService.publishStartMessage(command(request, route));
-            case CALLBACK -> instanceService.publishMessage(command(request, route));
-            case DIRECT -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a message profile");
-        };
-    }
-
-    private static CorrelateMessageCommand command(CorrelationRequest request, HttpProfiles.Route route) {
+        var route = profiles.resolveHttpMessage(profile);
         checkSize(request.incomingMessage());
         if (request.ttlSeconds() > Long.MAX_VALUE / 1000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "TTL too large");
         }
-        return new CorrelateMessageCommand(request.correlationKey(),
-                Duration.ofSeconds(request.ttlSeconds()), request.incomingMessage().toMessage(route.message()),
-                new Origin("HTTP", route.id(), route.name()));
+        var result = dispatcher.publish(route, request.incomingMessage().toEnvelope(),
+                request.correlationKey(), Duration.ofSeconds(request.ttlSeconds()));
+        return new MessagePublishedResponse(result.messageId(), Long.toString(result.messageKey()));
     }
 
     private static void checkSize(MessageRequest message) {
-        if (message.payload().getBytes(StandardCharsets.UTF_8).length > 262_144) {
+        if (message.payload().getBytes(StandardCharsets.UTF_8).length > InboundEnvelope.MAX_PAYLOAD_BYTES) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Payload exceeds 256 KiB");
         }
     }
