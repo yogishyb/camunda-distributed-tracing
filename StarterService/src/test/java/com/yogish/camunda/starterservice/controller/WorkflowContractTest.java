@@ -93,7 +93,11 @@ class WorkflowContractTest {
                     "http://camunda.org/schema/zeebe/1.0", "output");
             String slot = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
             var expected = new java.util.HashMap<String, String>();
-            expected.put("MESSAGES_DATA." + slot, "=ingestionMessage");
+            if (model.equals("claim-validation")) {
+                expected.put("MESSAGES_DATA", "=if is defined(connectionProfileInboundMessage) then connectionProfileInboundMessage else { CLAIM_RECEIVED_MESSAGE: ingestionMessage }");
+            } else {
+                expected.put("MESSAGES_DATA." + slot, "=ingestionMessage");
+            }
             expected.put("workflowContext", "=workflowContext");
             if (model.equals("claim-validation")) {
                 assertEquals("CLAIM_VALIDATION_WF", ((Element) starts.item(0).getParentNode()).getAttribute("id"));
@@ -148,6 +152,11 @@ class WorkflowContractTest {
                         String message = model.equals("claim-validation") ? "CLAIM_RECEIVED_MESSAGE" : "paymentReceived";
                         assertTrue(source.contains("payloadToValidate: MESSAGES_DATA." + message + ".payload,"));
                         assertTrue(source.contains("dmnLookupParameters:"));
+                        if (model.equals("claim-validation")) {
+                            assertTrue(source.contains("from json(payloadToValidate)"));
+                            assertTrue(source.contains("tenantId: claim.tenantId, revision: claim.revision"));
+                            assertFalse(source.contains(".attributes"));
+                        }
                     }
                 }
             }

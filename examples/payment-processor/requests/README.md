@@ -19,7 +19,7 @@ post_fixture start unknown-schema
 | Request | Expected result in Operate |
 |---|---|
 | start.json | data-processing completes. Check paymentReceived, validation.valid, transformation.transformedPayload and notification.status SIMULATED. |
-| claim.json | CLAIM_VALIDATION_WF selects ACME and numeric revision 2 with no payment fields. Validation succeeds. |
+| claim.json | CLAIM_VALIDATION_WF reads ACME and numeric revision 2 from the payload. Validation succeeds. |
 | parallel.json | After the join, workerOutputData contains validation, first and data_transformer_B. A uses an alias, B uses the fallback. Run several times and check both orders. |
 | unknown-schema.json | Starter returns an ID, then validation opens an incident with zero retries. |
 

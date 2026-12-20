@@ -47,11 +47,11 @@ Deploy [claim-validation.bpmn](processes/claim-validation.bpmn) and [claim-schem
 ```bash
 curl -fS http://localhost:8080/start-service/start/file \
   -F workflowName=CLAIM_VALIDATION_WF -F workflowVersion=LATEST \
-  -F 'attributes={"tenantId":"ACME","revision":2}' \
+  -F 'attributes={}' \
   -F 'payloadFile=@examples/payment-processor/claim.json;type=application/json'
 ```
 
-In Operate, inspect `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
+In Operate, inspect `MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE`. The payload is the original file text. The claim payload supplies both lookup values. The DMN receives tenantId as a string and revision as a number. Use numeric `2`, without quotes.
 
 For payments, use the same endpoint with the payment lookup fields.
 

@@ -23,6 +23,16 @@ A profile links a Kafka topic and consumer group to one versioned message defini
 
 7. Publish `{"claimId":"C001"}` as UTF-8 text to claims in Kafbat. Optionally add a tenantId header containing ACME. In Operate, find the completed kafka-intake instance and inspect `MESSAGES_DATA.CLAIM_RECEIVED.payload`. Deactivate the profile to stop consumption. A record already in flight may finish.
 
+## Validate a claim from Kafka
+
+Deploy [claim-validation.bpmn](../processes/claim-validation.bpmn) with [claim-schema-registry.dmn](../examples/payment-processor/claim-schema-registry.dmn). Start DataValidatorWorker. Use the profile message name `CLAIM_RECEIVED_MESSAGE`, process ID `CLAIM_VALIDATION_WF` and the new deployment version. Publish the [raw claim](../examples/payment-processor/claim.json) as the Kafka value without lookup headers.
+
+```json
+{"claimId":"C001","tenantId":"ACME","revision":2}
+```
+
+The input mapping parses the raw JSON once and selects only tenantId and revision for DMN lookup. The validator still receives the entire original string. The business tenantId selects a schema and does not set the Zeebe tenant. The sample decision expects ACME and numeric 2.
+
 ## Message contract
 
 Example Zeebe start variables, with an illustrative trace and offset:

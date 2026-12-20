@@ -50,7 +50,7 @@ InboundMessage has String messageId, messageName, contentType and payload, a Map
 
 The HTTP field is `incomingMessage`. StarterService constructs an InboundMessage and sends it as `ingestionMessage` for direct starts, message starts and callbacks. Java never selects a MESSAGES_DATA key. The server-assigned messageName identifies the envelope or subscription. A BPMN output target is a literal path selected by the workflow author.
 
-In Modeler, select the start event and add these Outputs. Use the payment target for data-processing, parallel-results, payment-events and PAYMENT_PROCESSOR. For CLAIM_VALIDATION_WF, use the claim target and workflowContext only. The validator output creates workerOutputData when needed.
+In Modeler, select the start event and add these Outputs. Use the payment target for data-processing, parallel-results, payment-events and PAYMENT_PROCESSOR. For CLAIM_VALIDATION_WF, target MESSAGES_DATA with the Kafka envelope or wrap the HTTP ingestionMessage under CLAIM_RECEIVED_MESSAGE. Forward workflowContext. The validator output creates workerOutputData when needed.
 
 | FEEL source | Target |
 |---|---|
@@ -94,7 +94,7 @@ Redeploy the updated BPMN before switching workers. Existing instances with the 
 The payload remains a JSON string. The decision receives only the lookup parameters. The notification task keeps its own `workerConfig.payload` field. The transformer reads the workflow root directly.
 
 1. By default, map one FEEL context to the task-local variable `workerConfig`. The common handler deserializes JobVariables, restores context and converts the input to a worker-specific Java record.
-2. The validator reads the static `decisionId` task header and passes only `workerConfig.dmnLookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model uses tenantId and numeric revision. The DMN must return schemaType and schema. JSON is currently supported.
+2. The validator reads the static `decisionId` task header and passes only `workerConfig.dmnLookupParameters` into the DMN in the job tenant. The payment model uses clientCode and schemaId. The claim model reads tenantId and numeric revision from the JSON payload using FEEL from json(). The DMN must return schemaType and schema. JSON is currently supported.
 3. The worker returns a typed result. The shared handler wraps it in `result.<name>`. It never sends the activated input or a snapshot of the process state back.
 4. Set `workerOutputName` to a simple identifier, for example validation. When missing or blank, the handler derives jobType_elementId, replaces punctuation with underscores and prefixes an underscore if needed. Verify uniqueness after normalization. Avoid FEEL reserved words.
 5. Configure the BPMN output mapping from `=result.validation` to `workerOutputData.validation`. Without this mapping the temporary result may propagate to the root. The header alone cannot change deployed BPMN. Future modeling tools can generate the source and target together. Explicit extra outputs are possible by author choice. Never map to workflowContext.

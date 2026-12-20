@@ -2,10 +2,6 @@
   "workflowName": "CLAIM_VALIDATION_WF",
   "incomingMessage": {
     "messageId": "claim-001",
-    "payload": "{\"claimId\":\"C001\"}",
-    "attributes": {
-      "tenantId": "ACME",
-      "revision": 2
-    }
+    "payload": "{\"claimId\":\"C001\",\"tenantId\":\"ACME\",\"revision\":2}"
   }
 }

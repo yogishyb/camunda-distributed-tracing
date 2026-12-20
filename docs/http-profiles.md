@@ -23,11 +23,10 @@ Deploy claim-validation.bpmn and claim-schema-registry.dmn and run DataValidator
 
 ```bash
 curl -i http://localhost:8080/start-service/ingestion/claims \
-  -F 'attributes={"tenantId":"ACME","revision":2}' \
   -F 'payloadFile=@examples/payment-processor/claim.json;type=application/json'
 ```
 
-The file contains only business data. The optional attributes field defaults to an empty object. Keep revision numeric for this DMN. A direct profile also accepts an application/json body as the raw business payload with no attributes. Use multipart when a validator requires metadata.
+The claim file contains `{"claimId":"C001","tenantId":"ACME","revision":2}`. The worker configuration reads the lookup fields from the payload. Revision must be numeric. You can also post this JSON directly to the profile without multipart attributes.
 
 ## Manual starts and migration
 
