@@ -433,6 +433,8 @@ Studio should label environment, artifact version, deployed revision and approva
 
 **Current implementation on `feature/flow-gateway-config`:** independent application namespace and startup class; separated Kafka record conversion, profile uploads and Camunda command adapter; startup restoration and periodic activation reconciliation; application property configuration separated from PostgreSQL profile records. Legacy routes and both existing message envelope shapes are retained. The typed runtime profile reader, full envelope normalization, durable replay/idempotency policy and end-to-end verification are still open. The table below remains the target change-set sequence, not a claim that every exit criterion has been met.
 
+**Verification (Java 21):** FlowGateway and FlowConfig executable JARs built successfully. FlowGateway ran 56 tests; 50 passed, including the Kafka/PostgreSQL integration, new profile-dispatch tests, HTTP API, history and tracing tests. Six existing BPMN contract assertions failed in `PaymentOutputTest` and `WorkflowContractTest`; the identical six failures were reproduced by running these tests in unchanged StarterService. The mismatches concern `workerResult` versus `workerOutputData`, expected prior-output mappings, and the payment workflow's service-task count. Resolve the intended shared BPMN/worker contract before release; do not simply weaken the assertions. A live Camunda payment end-to-end test remains open.
+
 | Change set | Work | Exit criteria |
 |---|---|---|
 | 1. Capture behavior | Inventory handlers, headers, logs, HTTP responses, profiles, sample models and trace attributes | Characterization tests pin current behavior before refactoring |
