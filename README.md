@@ -8,6 +8,24 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
+## Why this project exists
+
+**The problem.** A payment arrives through Kafka and the starter successfully creates a Camunda process instance. Minutes later, the customer still has no confirmation email. Did validation fail, is a job waiting for a worker, or did the SMTP call time out?
+
+Each worker runs independently and can pick up a job long after the original request ends. The original HTTP or Kafka trace context does not automatically follow the job into another JVM. Without a shared identifier, developers have to match logs and timestamps across services.
+
+### What this project solves
+
+- **Find the right instance.** Start from a connection profile, browse its workflow instances and open the relevant instance in Operate to inspect the current BPMN step, variables and incidents.
+- **Follow work across services.** StarterService saves the OpenTelemetry trace context in `workflowContext.traceContext`. The shared Java job handler restores it on each activation, so independently deployed workers can contribute spans to the same trace.
+- **Narrow down delays and failures.** Open Jaeger from the instance row. Compare the start, validation, transformation and notification spans. For example, a short validation span followed by a long gap before transformation tells you where to investigate next.
+
+### What it does not solve
+
+- **A gap between spans does not explain itself.** It could reflect a BPMN wait, a retry delay or an unavailable worker. Use Operate and broker or worker metrics to investigate. The trace does not instrument every internal Zeebe operation.
+- **Tracing does not guarantee exactly-once delivery.** A Kafka record can be replayed after Zeebe accepts a start, and a retried job can repeat an external action such as sending an email. Applications still need idempotency controls.
+- **A trace is not a permanent audit record.** Sampling, export failures and retention can leave gaps. The local stack also assumes a trusted development environment. Production deployments need their own access controls, data protection and retention policies.
+
 ## How a payment moves through the system
 
 ```mermaid
