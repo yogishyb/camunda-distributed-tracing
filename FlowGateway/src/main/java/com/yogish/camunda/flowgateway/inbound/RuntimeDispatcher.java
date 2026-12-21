@@ -23,12 +23,16 @@ public class RuntimeDispatcher {
     }
 
     public WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope) {
+        return start(profile, envelope, null);
+    }
+
+    WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope, String ingestionId) {
         validate(profile, envelope);
         if (!(profile.action() instanceof DirectStart action))
             throw new IllegalArgumentException("Expected direct start action");
 
         if (envelope.source() == InboundEnvelope.Source.HTTP)
-            return startWorkflow(profile, envelope, action);
+            return startWorkflow(profile, envelope, action, ingestionId);
 
         boolean upload = envelope.source() == InboundEnvelope.Source.MANUAL;
         var span = upload
@@ -38,7 +42,7 @@ public class RuntimeDispatcher {
             span.setAttribute("inbound.profile", profile.name());
             span.setAttribute("inbound.transport", profile.ref().transport().name());
             span.setAttribute("inbound.source", envelope.source().name());
-            var result = startWorkflow(profile, envelope, action);
+            var result = startWorkflow(profile, envelope, action, ingestionId);
             span.setAttribute("camunda.process.instance.key", Long.toString(result.instanceKey()));
             return result;
         } catch (RuntimeException error) {
@@ -66,9 +70,9 @@ public class RuntimeDispatcher {
         };
     }
 
-    private WorkflowEngine.StartResult startWorkflow(RuntimeProfile profile, InboundEnvelope envelope, DirectStart action) {
+    private WorkflowEngine.StartResult startWorkflow(RuntimeProfile profile, InboundEnvelope envelope, DirectStart action, String ingestionId) {
         var result = engine.start(action.workflow(), action.versionSelector(), profile.origin(),
-                context -> BpmnInboundVariables.directStart(profile, envelope, context));
+                context -> BpmnInboundVariables.directStart(profile, envelope, context, ingestionId));
         log.info("Instance {} created for flow {} ({} profile {})",
                 result.instanceKey(), result.workflowName(), profile.ref().transport(), profile.id());
         return result;

@@ -3,82 +3,73 @@ package com.yogish.camunda.flowgateway.inbound;
 import com.yogish.camunda.flowgateway.error.FailureCode;
 import com.yogish.camunda.flowgateway.error.GatewayException;
 import com.yogish.camunda.flowgateway.inbound.KafkaDeadLetterStore.RecordKey;
-import com.yogish.camunda.flowgateway.inbound.KafkaDeadLetterStore.State;
-import com.yogish.camunda.flowgateway.workflow.WorkflowEngine;
-import java.util.concurrent.ConcurrentHashMap;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
-/** Returning normally authorizes the Kafka record offset to commit; throwing keeps it uncommitted. */
-@Slf4j
+/** Returning authorizes acknowledgement; the ledger is the authority for that decision. */
 @Component
 class KafkaIngestionProcessor {
     private final RuntimeProfileResolver resolver;
     private final KafkaMessageAdapter adapter;
-    private final KafkaDeadLetterStore failures;
-
-    // Narrow process-local guard: if a previously failing start succeeds but recording that recovery
-    // fails, retry the DB write rather than sending the already-confirmed command again in this JVM.
-    // This is NOT crash-safe idempotency; a crash or reassignment can still lead to replay.
-    private final ConcurrentHashMap<RecordKey, Long> confirmedRecoveries = new ConcurrentHashMap<>();
-
-    KafkaIngestionProcessor(RuntimeProfileResolver resolver, KafkaMessageAdapter adapter, KafkaDeadLetterStore failures) {
-        this.resolver = resolver;
-        this.adapter = adapter;
-        this.failures = failures;
+    private final KafkaDeadLetterStore legacy;
+    private final IngestionLedger ledger;
+    private final CamundaIngestionLookup lookup;
+    KafkaIngestionProcessor(RuntimeProfileResolver resolver,KafkaMessageAdapter adapter,KafkaDeadLetterStore legacy,
+                            IngestionLedger ledger,CamundaIngestionLookup lookup) {
+        this.resolver=resolver;this.adapter=adapter;this.legacy=legacy;this.ledger=ledger;this.lookup=lookup;
     }
 
-    void consume(Profile listenerProfile, RuntimeProfile.KafkaSource source, ConsumerRecord<byte[],byte[]> record) {
-        var key = RecordKey.of(listenerProfile.id(), source, record);
-        Long confirmed = confirmedRecoveries.get(key);
-        if (confirmed != null) {
-            recordRecovery(key, confirmed);
-            return;
+    void consume(Profile listenerProfile,RuntimeProfile.KafkaSource source,ConsumerRecord<byte[],byte[]> record) {
+        String physical=IngestionIdentity.physical(listenerProfile.id(),source,record);
+        // Existing V4 terminal dispositions remain authoritative unless V5 has already registered the record.
+        boolean legacyPending=false;
+        if(!ledger.hasReceipt(physical)) {
+            var previous=legacy.state(RecordKey.of(listenerProfile.id(),source,record));
+            if(previous.isPresent() && previous.get().terminal()) return;
+            legacyPending=previous.isPresent();
         }
-        // Fail closed if the DB cannot be read. Rejected, discarded and recovered rows
-        // already have a durable disposition; replay must not issue another workflow command.
-        var previous = failures.state(key);
-        if (previous.isPresent() && previous.get().terminal()) return;
-
-        RuntimeProfile route = null;
-        WorkflowEngine.StartResult result;
+        RuntimeProfile route=resolver.resolveKafka(listenerProfile.id());
+        if(!source.equals(route.source())) throw new GatewayException(FailureCode.PROFILE_SOURCE_CHANGED);
+        var claim=ledger.claim(route,source,record,legacyPending);
+        switch(claim.decision()) {
+            case ACK -> { return; }
+            case WAIT -> throw new RetryPendingException(FailureCode.UNKNOWN_DISPATCH);
+            case RECONCILE -> {
+                // One bounded lookup. Failure or absence is unresolved, never a new create command.
+                var result=lookup.find(claim.entry());
+                if(result.kind()==CamundaIngestionLookup.Kind.FOUND) ledger.accepted(claim,result.instanceKey());
+                else if(result.kind()==CamundaIngestionLookup.Kind.MULTIPLE) {
+                    ledger.manual(claim,record,new GatewayException(FailureCode.UNKNOWN_DISPATCH));
+                    org.slf4j.LoggerFactory.getLogger(KafkaIngestionProcessor.class).warn(
+                            "Manual ingestion review required: profile={} ingestionId={} reason=multiple instances",
+                            claim.entry().profileId(),claim.entry().id());
+                } else ledger.handoff(claim,record,new GatewayException(FailureCode.UNKNOWN_DISPATCH));
+                return;
+            }
+            case DISPATCH -> { /* first send or definitive prior rejection */ }
+        }
+        var e=claim.entry();
+        // Freeze the configured action/message binding captured in the ledger.
+        var snapshot=new RuntimeProfile(e.profileId(),e.profileName(),true,source,
+                new RuntimeProfile.MessageBinding(e.message(),e.messageVersion()),
+                new RuntimeProfile.DirectStart(e.workflow(),e.version()));
+        long key;
         try {
-            route = resolver.resolveKafka(listenerProfile.id());
-            if (!source.equals(route.source())) throw new GatewayException(FailureCode.PROFILE_SOURCE_CHANGED);
-            result = adapter.start(route, record);
-        } catch (RuntimeException failure) {
-            GatewayException classified = classify(failure);
-            var action = route != null && route.action() instanceof RuntimeProfile.DirectStart direct
-                    ? direct : new RuntimeProfile.DirectStart(listenerProfile.workflow(), listenerProfile.workflowVersion());
-            State state = failures.recordFailure(key, route == null ? listenerProfile.name() : route.name(),
-                    action.workflow(), action.version(), record, classified);
-            if (!state.terminal()) throw new RetryPendingException(classified.code());
-            log.warn("Kafka record disposition {} for profile {}, topic {}, partition {}, offset {} ({})",
-                    state, key.profileId(), key.topic(), key.partition(), key.offset(), classified.code());
-            return; // terminal failure persisted; record offset may now commit.
+            key=adapter.start(snapshot,record,e.id()).instanceKey();
+        } catch(RuntimeException ex) {
+            GatewayException failure=ex instanceof GatewayException typed?typed:new GatewayException(FailureCode.INTERNAL_ERROR);
+            if(failure.code().outcomeUnknown()) {
+                ledger.handoff(claim,record,failure);
+                return;
+            }
+            // Confirmed rejection: preserve the existing uncommitted Kafka retry path.
+            ledger.retry(claim,record,failure);
+            throw new RetryPendingException(failure.code());
         }
-
-        if (previous.isPresent()) {
-            confirmedRecoveries.put(key, result.instanceKey());
-            recordRecovery(key, result.instanceKey());
-        }
+        // Never catch a DB failure and reinterpret it as a failed engine command.
+        // Replay will observe DISPATCHING and reconcile rather than create again.
+        ledger.accepted(claim,key);
     }
-
-    private void recordRecovery(RecordKey key, long instanceKey) {
-        failures.recovered(key, instanceKey);
-        confirmedRecoveries.remove(key, instanceKey);
-    }
-
-    private static GatewayException classify(RuntimeException failure) {
-        if (failure instanceof GatewayException gateway) return gateway;
-        if (failure instanceof ResponseStatusException) return new GatewayException(FailureCode.PROFILE_UNAVAILABLE);
-        if (failure instanceof DataAccessException) return new GatewayException(FailureCode.DATABASE_UNAVAILABLE);
-        return new GatewayException(FailureCode.INTERNAL_ERROR);
-    }
-
     static final class RetryPendingException extends RuntimeException {
         RetryPendingException(FailureCode code) { super(code.name()); }
     }

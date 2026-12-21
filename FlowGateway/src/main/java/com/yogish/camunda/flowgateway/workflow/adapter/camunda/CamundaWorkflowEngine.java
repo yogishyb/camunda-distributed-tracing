@@ -17,6 +17,11 @@ import io.camunda.client.api.response.PublishMessageResponse;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanKind;
 import java.util.function.Function;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import com.yogish.camunda.flowgateway.inbound.BpmnInboundVariables;
 import org.springframework.stereotype.Service;
 
 /** The Camunda adapter for direct starts, message starts and callbacks. */
@@ -26,11 +31,19 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
     private final CamundaClient client;
     private final WorkflowTracing tracing;
     private final ProfileInstances history;
+    private final long dispatchTimeoutMs;
 
     public CamundaWorkflowEngine(CamundaClient client, WorkflowTracing tracing, ProfileInstances history) {
+        this(client,tracing,history,30000);
+    }
+
+    @Autowired
+    public CamundaWorkflowEngine(CamundaClient client, WorkflowTracing tracing, ProfileInstances history,
+                                 @Value("${inbound.recovery.dispatch-timeout-ms:30000}") long dispatchTimeoutMs) {
         this.client = client;
         this.tracing = tracing;
         this.history = history;
+        this.dispatchTimeoutMs=dispatchTimeoutMs;
     }
 
     @Override
@@ -48,7 +61,10 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
             try {
                 var command = client.newCreateInstanceCommand().bpmnProcessId(processId);
                 var selected = requestedVersion == null ? command.latestVersion() : command.version(requestedVersion);
-                instance = selected.variables(payload).send().join();
+                var prepared=selected.variables(payload);
+                instance = payload instanceof BpmnInboundVariables.ProfileStart start && start.flowIngestionId()!=null
+                        ? prepared.requestTimeout(Duration.ofMillis(dispatchTimeoutMs)).send().join(dispatchTimeoutMs,TimeUnit.MILLISECONDS)
+                        : prepared.send().join();
             } catch (RuntimeException failure) {
                 throw GatewayException.camunda(failure);
             }

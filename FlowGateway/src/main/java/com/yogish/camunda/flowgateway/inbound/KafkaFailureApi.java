@@ -17,10 +17,12 @@ class KafkaFailureApi {
 
     private final RuntimeProfileResolver resolver;
     private final KafkaDeadLetterStore failures;
+    private final IngestionLedger ledger;
 
-    KafkaFailureApi(RuntimeProfileResolver resolver, KafkaDeadLetterStore failures) {
+    KafkaFailureApi(RuntimeProfileResolver resolver, KafkaDeadLetterStore failures, IngestionLedger ledger) {
         this.resolver = resolver;
         this.failures = failures;
+        this.ledger = ledger;
     }
 
     @GetMapping
@@ -51,6 +53,10 @@ class KafkaFailureApi {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void discard(@PathVariable long profileId, @PathVariable long id, @Valid @RequestBody Discard request) {
         var failure = detail(profileId, id);
+        String physical=IngestionIdentity.hash("RECORD",Long.toString(profileId),failure.cluster(),failure.consumerGroup(),
+                failure.topic(),Integer.toString(failure.partition()),failure.offset());
+        if(ledger.hasReceipt(physical)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Use the ingestion ledger resolution API for this migrated record");
         if (failure.state() != KafkaDeadLetterStore.State.RETRY_PENDING
                 || !failures.discard(profileId, id, request.reason().strip()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending failures can be discarded");

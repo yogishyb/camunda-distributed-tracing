@@ -2,6 +2,11 @@ package com.yogish.camunda.flowgateway.error;
 
 /** Stable, payload-free failure categories for HTTP and the durable Kafka failure queue. */
 public enum FailureCode {
+    EMPTY_PAYLOAD("Kafka record has an empty payload", false, false, 400),
+    INVALID_EVENT_ID("Required stable business event identifier is missing or invalid", false, false, 400),
+    EVENT_ID_CONFLICT("Business event identifier was reused with different payload bytes", false, false, 409),
+    LEGACY_OUTCOME_UNKNOWN("Legacy pending record has no reliable ingestion identifier", true, true, 503),
+    UNKNOWN_DISPATCH("Prior workflow dispatch has no confirmed result", true, true, 503),
     NULL_PAYLOAD("Kafka record has no payload", false, false, 400),
     INVALID_UTF8("Payload is not valid UTF-8", false, false, 400),
     PAYLOAD_TOO_LARGE("Payload exceeds 256 KiB", false, false, 413),

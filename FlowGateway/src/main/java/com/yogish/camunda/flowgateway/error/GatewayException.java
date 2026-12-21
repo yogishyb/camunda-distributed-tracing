@@ -38,6 +38,7 @@ public final class GatewayException extends RuntimeException {
                 int status = http.code();
                 FailureCode code = status == 408 || status == 504 ? FailureCode.CAMUNDA_TIMEOUT
                         : status == 429 || status >= 500 ? FailureCode.CAMUNDA_UNAVAILABLE
+                        : status == 409 ? FailureCode.CAMUNDA_OUTCOME_UNKNOWN
                         : status >= 400 ? FailureCode.CAMUNDA_REJECTED : FailureCode.CAMUNDA_OUTCOME_UNKNOWN;
                 return new GatewayException(code, "HTTP " + status);
             }
@@ -57,7 +58,7 @@ public final class GatewayException extends RuntimeException {
             case UNAVAILABLE, RESOURCE_EXHAUSTED -> FailureCode.CAMUNDA_UNAVAILABLE;
             case DEADLINE_EXCEEDED -> FailureCode.CAMUNDA_TIMEOUT;
             case INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION, PERMISSION_DENIED, UNAUTHENTICATED,
-                 ALREADY_EXISTS, UNIMPLEMENTED, OUT_OF_RANGE -> FailureCode.CAMUNDA_REJECTED;
+                 UNIMPLEMENTED, OUT_OF_RANGE -> FailureCode.CAMUNDA_REJECTED;
             default -> FailureCode.CAMUNDA_OUTCOME_UNKNOWN;
         };
         return new GatewayException(code, "gRPC " + status.name());

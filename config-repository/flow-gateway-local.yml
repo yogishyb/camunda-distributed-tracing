@@ -25,5 +25,18 @@ spring:
 inbound:
   retry-interval-ms: ${FLOW_GATEWAY_RETRY_INTERVAL_MS:5000}
   reconcile-interval-ms: ${FLOW_GATEWAY_RECONCILE_INTERVAL_MS:30000}
+  recovery:
+    min-delay-ms: 1000
+    max-delay-ms: 60000
+    default-initial-delay-ms: 5000
+    default-max-delay-ms: 60000
+    default-review-after-ms: 300000
+    max-review-after-ms: 300000
+    dispatch-lease-ms: 120000
+    dispatch-timeout-ms: 30000
+    reconciliation-lease-ms: 30000
+    search-timeout-ms: 3000
+    poll-interval-ms: 1000
+    workers: 3
   clusters:
     local: ${PROFILE_KAFKA_BOOTSTRAP:localhost:9092}

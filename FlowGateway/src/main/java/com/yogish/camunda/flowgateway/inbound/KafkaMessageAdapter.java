@@ -21,7 +21,7 @@ class KafkaMessageAdapter {
         this.dispatcher = dispatcher;
     }
 
-    WorkflowEngine.StartResult start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record) {
+    static String validate(ConsumerRecord<byte[],byte[]> record) {
         if (record.value() == null) throw new GatewayException(FailureCode.NULL_PAYLOAD);
         if (record.value().length > InboundEnvelope.MAX_PAYLOAD_BYTES)
             throw new GatewayException(FailureCode.PAYLOAD_TOO_LARGE);
@@ -31,6 +31,16 @@ class KafkaMessageAdapter {
         } catch (IllegalArgumentException invalidUtf8) {
             throw new GatewayException(FailureCode.INVALID_UTF8);
         }
+        if (payload.isBlank()) throw new GatewayException(FailureCode.EMPTY_PAYLOAD);
+        return payload;
+    }
+
+    WorkflowEngine.StartResult start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record) {
+        return start(profile, record, null);
+    }
+
+    WorkflowEngine.StartResult start(RuntimeProfile profile, ConsumerRecord<byte[],byte[]> record, String ingestionId) {
+        String payload = validate(record);
         Map<String,String> headers = new LinkedHashMap<>();
         record.headers().forEach(h -> {
             if (h.value() != null) {
@@ -47,7 +57,7 @@ class KafkaMessageAdapter {
         String id = profile.id() + ":" + record.topic() + ":" + record.partition() + ":" + record.offset();
         var message = new InboundEnvelope(id, InboundEnvelope.Source.KAFKA, "text/plain",
                 payload, Map.of(), headers, metadata, Instant.now());
-        return dispatcher.start(profile, message);
+        return dispatcher.start(profile, message, ingestionId);
     }
 
 }
