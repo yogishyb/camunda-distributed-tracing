@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import com.yogish.camunda.flowgateway.inbound.InboundEnvelope;
 import com.yogish.camunda.flowgateway.inbound.RuntimeProfileResolver;
 import com.yogish.camunda.flowgateway.inbound.RuntimeDispatcher;
+import com.yogish.camunda.flowgateway.inbound.HttpIdempotency;
+import org.springframework.web.bind.annotation.RequestHeader;
 import com.yogish.camunda.flowgateway.dto.CorrelationRequest;
 import com.yogish.camunda.flowgateway.dto.MessageRequest;
 import com.yogish.camunda.flowgateway.dto.StartInstanceDto;
@@ -47,8 +49,16 @@ public class InstanceController {
 
     private final RuntimeProfileResolver profiles;
     private final RuntimeDispatcher dispatcher;
+    private final HttpIdempotency idempotency;
 
     public InstanceController(InstanceService instanceService, RuntimeProfileResolver profiles, RuntimeDispatcher dispatcher) {
+        this(instanceService,profiles,dispatcher,null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public InstanceController(InstanceService instanceService, RuntimeProfileResolver profiles, RuntimeDispatcher dispatcher,
+                              HttpIdempotency idempotency) {
+        this.idempotency=idempotency;
         this.profiles = profiles;
         this.instanceService = instanceService;
         this.dispatcher = dispatcher;
@@ -111,35 +121,40 @@ public class InstanceController {
     }
 
     @PostMapping(path = "/ingestion/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public InstanceStartResponseDto ingest(@PathVariable String profile, @RequestBody String payload) {
-        return startProfile(profile, new MessageRequest(null, payload, Map.of()));
+    public InstanceStartResponseDto ingest(@PathVariable String profile, @RequestBody String payload,
+                                            @RequestHeader(value="Idempotency-Key",required=false) String key) {
+        return startProfile(profile, new MessageRequest(null, payload, Map.of()),key);
     }
 
     @PostMapping(path = "/ingestion/{profile}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public InstanceStartResponseDto ingestFile(@PathVariable String profile,
-            @RequestParam MultipartFile payloadFile, @RequestParam(defaultValue = "{}") String attributes)
+            @RequestParam MultipartFile payloadFile, @RequestParam(defaultValue = "{}") String attributes,
+            @RequestHeader(value="Idempotency-Key",required=false) String key)
             throws IOException {
-        return startProfile(profile, fileMessage(payloadFile, attributes));
+        return startProfile(profile, fileMessage(payloadFile, attributes),key);
     }
 
-    private InstanceStartResponseDto startProfile(String profile, MessageRequest message) {
+    private InstanceStartResponseDto startProfile(String profile, MessageRequest message,String key) {
         var route = profiles.resolveHttpDirect(profile);
         checkSize(message);
-        var result = dispatcher.start(route, message.toEnvelope());
+        var result = key==null?dispatcher.start(route,message.toEnvelope()):idempotency.start(route,message.toEnvelope(),key);
         return new InstanceStartResponseDto(Long.toString(result.instanceKey()), result.workflowName(), result.workflowVersion());
     }
 
     @PostMapping(path = "/messages/{profile}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public MessagePublishedResponse publish(@PathVariable String profile,
-                                              @Valid @RequestBody CorrelationRequest request) {
+                                              @Valid @RequestBody CorrelationRequest request,
+                                              @RequestHeader(value="Idempotency-Key",required=false) String key) {
         var route = profiles.resolveHttpMessage(profile);
         checkSize(request.incomingMessage());
         if (request.ttlSeconds() > Long.MAX_VALUE / 1000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "TTL too large");
         }
-        var result = dispatcher.publish(route, request.incomingMessage().toEnvelope(),
-                request.correlationKey(), Duration.ofSeconds(request.ttlSeconds()));
+        var envelope=request.incomingMessage().toEnvelope();
+        var ttl=Duration.ofSeconds(request.ttlSeconds());
+        var result = key==null?dispatcher.publish(route,envelope,request.correlationKey(),ttl)
+                :idempotency.publish(route,envelope,key,request.correlationKey(),ttl);
         return new MessagePublishedResponse(result.messageId(), Long.toString(result.messageKey()));
     }
 

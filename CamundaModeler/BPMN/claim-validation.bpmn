@@ -19,7 +19,7 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.CLAIM_RECEIVED_MESSAGE.payload, dmnLookupParameters: { claim: from json(payloadToValidate), lookup: { tenantId: claim.tenantId, revision: claim.revision } }.lookup }" target="workerConfig" />
-          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation" />
+          <zeebe:output source="=workerResult.validation" target="workerOutputData.validation" />
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>

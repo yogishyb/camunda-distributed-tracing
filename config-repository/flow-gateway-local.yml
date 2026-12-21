@@ -24,7 +24,6 @@ spring:
 # Infrastructure aliases only. User-created connection profiles are in PostgreSQL.
 inbound:
   retry-interval-ms: ${FLOW_GATEWAY_RETRY_INTERVAL_MS:5000}
-  reconcile-interval-ms: ${FLOW_GATEWAY_RECONCILE_INTERVAL_MS:30000}
   recovery:
     min-delay-ms: 1000
     max-delay-ms: 60000
@@ -40,3 +39,9 @@ inbound:
     workers: 3
   clusters:
     local: ${PROFILE_KAFKA_BOOTSTRAP:localhost:9092}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

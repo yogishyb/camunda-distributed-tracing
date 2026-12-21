@@ -8,12 +8,14 @@ Flow Gateway is an independent Spring Boot runtime application. It receives Kafk
 |---|---|---|
 | Legacy profile administration | `InboundApi`, `ProfileStore`, `HttpProfiles` | Temporary runtime REST endpoints and static console; future design authoring belongs to Studio/Manager. |
 | Runtime source resolution | `RuntimeProfileResolver`, `RuntimeProfile` | Resolve active transport-qualified ID, message binding, source and workflow action. |
-| Kafka lifecycle | `InboundListeners`, `Clusters` | Restore active profiles, reconcile source settings and containers, own offset commits. |
+| Kafka lifecycle | `InboundListeners`, `Clusters` | Explicit local start/stop, per-profile concurrency and offset commits. No auto-restore; see architecture backlog. |
 | Intake normalization | `KafkaMessageAdapter`, `InboundEnvelope`, HTTP controllers | Decode UTF-8, keep source metadata, enforce transport limits. |
 | Execution | `RuntimeDispatcher`, `WorkflowEngine`, `CamundaWorkflowEngine` | Direct starts, message starts and callbacks; preserve pinned/latest selector and BPMN-compatible wire shapes. |
 | History | `ProfileInstances`, `InstanceHistory` | Confirmed instance associations, Camunda-indexed metadata; publication acknowledgement is not an instance. |
+| HTTP idempotency | `HttpIdempotency` | Durable request-key claims and replayed receipts, lookup-only recovery of direct starts. |
+| Observability | `GatewayMetrics`, `BacklogMetrics` | Pod-local counters/timers and cluster-wide DB snapshots via Actuator. |
 | Reliability | `IngestionIdentity`, `IngestionLedger`, `KafkaIngestionProcessor`, `IngestionReconciliation` | Deduplication, durable dispatch ownership, unknown-outcome handoff and lookup-only reconciliation. |
-| Engine client configuration | `GatewayCamundaConfiguration` | Dedicated Gateway Camunda client disables the SDK default gRPC retry service policy; addresses and telemetry come from Spring properties. Other applications retain their original shared configuration. |
+| Engine client configuration | `GatewayCamundaConfiguration` | Dedicated Gateway Camunda client disables SDK default gRPC retry service policy; addresses and telemetry come from Spring properties. Other applications retain original shared configuration. |
 | HTTP errors | `GatewayErrorAdvice`, `FailureCode`, `GatewayException` | Stable safe failure codes and retry/outcome metadata; no raw upstream response body. |
 | Recovery administration | `RecoveryPolicyStore`, `RecoveryLimits`, `IngestionRecoveryApi` | Connection-specific policy, platform limits, runtime ingestion history and operator resolution. |
 

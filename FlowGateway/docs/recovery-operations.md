@@ -14,7 +14,7 @@ Default platform properties:
 | default-max-delay-ms | 60000 | Default backoff ceiling |
 | default-review-after-ms | 300000 | Default manual-review deadline |
 | max-review-after-ms | 300000 | Maximum allowed per-profile window (5 minutes) |
-| dispatch-timeout-ms | 30000 | Kafka create command timeout |
+| dispatch-timeout-ms | 30000 | Keyed direct-start command timeout |
 | dispatch-lease-ms | 120000 | Dispatch ownership lease; must exceed command timeout |
 | reconciliation-lease-ms | 30000 | Search ownership lease; must exceed search timeout |
 | search-timeout-ms | 3000 | Bounded indexed lookup |
@@ -27,7 +27,7 @@ Existing profiles default to RECORD without an explicit policy row. Configure be
 
 ## Recovery API
 
-All routes relative to Gateway context path. `{profileId}` is Kafka connection profile ID. Existing HTTP and manual upload routes are unchanged.
+All routes relative to Gateway context path. `{profileId}` is Kafka connection profile ID. HTTP profile routes accept optional durable request keys; see [HTTP idempotency](http-idempotency.md). Manual uploads retain their existing behaviour.
 
 | Method and path | Purpose |
 |---|---|
@@ -65,6 +65,12 @@ Example explicit operator resolution:
 
 CONFIRM checks Camunda for a uniquely matching root for the ingestion ID and verifies the supplied key; REJECT accepts no key. Reasons are mandatory, and only MANUAL_REVIEW_REQUIRED can be confirmed. REJECT can also close a RETRY_PENDING record, in which case the offset advances on redelivery. No action cancels an already running instance or resends. Large keys/offsets are strings in read responses. Preserve the returned pagination cursor as an opaque string; URL-encode it.
 
+## Local listener lifecycle
+
+Create a Kafka profile with optional integer `concurrency` (default 1, range 1–64); V6 adds the field with a backward-compatible default. PUT `/api/inbound/profiles/{id}/active` with true or false directly starts/stops the receiving pod's container. For multi-pod tests target the owning pod to stop; a non-owning pod returns 409 instead of pretending to stop it. No listener automatically starts after pod restart. See [deferred architecture backlog](architecture-backlog.md).
+
+V7 adds the HTTP operation table; V5 and V6 remain additive migrations.
+
 ## Migration from V4
 
 The original `kafka_dead_letter` and legacy `/api/inbound/profiles/{profileId}/failures` endpoints remain for historical records. New Kafka ingestion writes V5's ledger and logical `ingestion_dead_letter` view (filter via `/ingestions?failuresOnly=true`). Future runtime screens should combine legacy history only if needed and use V5 as the authoritative current state. Old terminal dispositions are honored. Once a V4 record is represented in V5, use the V5 resolution API rather than legacy discard. On redelivery an old pending record without a V5 receipt is conservatively assigned manual review (legacy commands did not include the ingestion ID). It is not blindly retried.
@@ -75,4 +81,4 @@ No Studio UI or security layer has been added. Treat the endpoints as trusted lo
 
 Run `./gradlew :FlowGateway:bootJar :FlowGateway:test`. Test scenarios include real PostgreSQL migration, competing cross-partition claims, conflicting or absent business IDs, lease fencing/takeover, missed lookup versus positive recovery, deadline review, operator closure, durable handoff and actual Kafka committed offsets; Camunda is simulated in integration tests. Live engine search behavior and production throughput/retention remain separate validation tasks.
 
-Implementation verification: Java 21 compilation of all sources and tests and a direct JUnit run against the existing application dependency set completed: 65 of 71 tests passed, including the new recovery tests, Spring Boot wiring, PostgreSQL migrations and embedded Kafka integration. The six pre-existing failures in PaymentOutputTest and WorkflowContractTest remain. The standard Gradle build could not be verified in this environment because dependency restoration did not complete.
+See the current [validation record](../README.md#validation-record-2026-12-21) for test results and build limitations.

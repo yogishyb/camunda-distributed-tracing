@@ -5,13 +5,10 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.*;
 import org.springframework.stereotype.Component;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.util.backoff.FixedBackOff;
 
 @Slf4j
@@ -22,10 +19,9 @@ class InboundListeners {
     private final KafkaIngestionProcessor processor;
     private final long retryIntervalMs;
     private record Listener(RuntimeProfile.KafkaSource source, String bootstrap,
-                            KafkaMessageListenerContainer<byte[],byte[]> container) {}
+                            int concurrency, ConcurrentMessageListenerContainer<byte[],byte[]> container) {}
     private final Map<Long, Listener> listeners = new ConcurrentHashMap<>();
-    private final Set<Long> retrying = ConcurrentHashMap.newKeySet();
-    private boolean ready;
+    private final Map<Long,Set<org.apache.kafka.common.TopicPartition>> retrying = new ConcurrentHashMap<>();
 
     InboundListeners(ProfileStore store, Clusters clusters, KafkaIngestionProcessor processor,
                      @Value("${inbound.retry-interval-ms:5000}") long retryIntervalMs) {
@@ -36,39 +32,11 @@ class InboundListeners {
         this.retryIntervalMs = retryIntervalMs;
     }
 
-    @EventListener(ApplicationReadyEvent.class)
-    synchronized void restore() {
-        ready = true;
-        reconcile();
-    }
-
-    @Scheduled(fixedDelayString = "${inbound.reconcile-interval-ms:30000}")
-    synchronized void reconcile() {
-        if (!ready) return;
-        // Read the desired state before making any changes. A database outage must
-        // not be interpreted as an empty list of active profiles.
-        List<Profile> profiles = store.profiles(null);
-        Set<Long> active = new HashSet<>();
-        for (Profile p : profiles) {
-            if (p.active()) active.add(p.id());
-        }
-        for (Long id : new ArrayList<>(listeners.keySet())) {
-            if (!active.contains(id)) stop(id);
-        }
-        for (Profile p : profiles) {
-            if (!p.active()) continue;
-            try { listen(p); }
-            catch (RuntimeException failure) {
-                log.error("Cannot reconcile profile {} ({})", p.id(), failure.getClass().getSimpleName());
-            }
-        }
-    }
-
     String status(Profile p) {
         if (!p.active()) return "Inactive";
         var listener = listeners.get(p.id());
         if (listener == null || !listener.container().isRunning()) return "Stopped";
-        if (retrying.contains(p.id())) return "Retrying";
+        if (!retrying.getOrDefault(p.id(),Set.of()).isEmpty()) return "Retrying";
         var partitions = listener.container().getAssignedPartitions();
         return partitions == null || partitions.isEmpty() ? "Waiting" : "Listening";
     }
@@ -80,12 +48,16 @@ class InboundListeners {
             store.activate(id, true);
             try { listen(p); }
             catch (RuntimeException failure) {
-                store.activate(id, false);
+                if (!p.active()) store.activate(id, false);
                 throw failure;
             }
         } else {
-            store.activate(id, false);
+            // A request to a different replica must not pretend it stopped a remote container.
+            if (p.active() && !listeners.containsKey(id))
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT, "No local listener; send stop to its owning pod");
             stop(id);
+            store.activate(id, false);
         }
     }
 
@@ -107,7 +79,8 @@ class InboundListeners {
         }
         var bootstrap = clusters.address(source.cluster());
         if (current != null && current.container().isRunning()
-                && source.equals(current.source()) && bootstrap.equals(current.bootstrap())) return;
+                && source.equals(current.source()) && bootstrap.equals(current.bootstrap())
+                && current.concurrency()==p.concurrency()) return;
         if (current != null) stop(p.id());
         Map<String,Object> settings = Map.of(
                 "bootstrap.servers", bootstrap, "group.id", source.groupId(),
@@ -117,16 +90,19 @@ class InboundListeners {
         var props = new ContainerProperties(source.topic());
         props.setAckMode(ContainerProperties.AckMode.RECORD);
         props.setMessageListener((MessageListener<byte[],byte[]>) record -> {
+            var partition=new org.apache.kafka.common.TopicPartition(record.topic(),record.partition());
+            var pending=retrying.computeIfAbsent(p.id(),ignored->ConcurrentHashMap.newKeySet());
             try {
                 processor.consume(p, source, record);
-                retrying.remove(p.id());
+                pending.remove(partition);
             } catch (RuntimeException failure) {
-                if (retrying.add(p.id())) log.warn("Retrying profile {}, partition {}, offset {} ({})",
+                if (pending.add(partition)) log.warn("Retrying profile {}, partition {}, offset {} ({})",
                         p.id(), record.partition(), record.offset(), failure.getClass().getSimpleName());
                 throw new IllegalStateException("Workflow start failed");
             }
         });
-        var container = new KafkaMessageListenerContainer<>(factory, props);
+        var container = new ConcurrentMessageListenerContainer<>(factory, props);
+        container.setConcurrency(p.concurrency());
         container.setBeanName("inbound-" + p.id());
         // The processor returns only after successful dispatch or a durable terminal disposition.
         // All thrown errors, including a failure to store the dead letter, must keep the offset uncommitted.
@@ -137,16 +113,33 @@ class InboundListeners {
         container.setCommonErrorHandler(errorHandler);
         try {
             container.start();
-            listeners.put(p.id(), new Listener(source, bootstrap, container));
+            listeners.put(p.id(), new Listener(source, bootstrap, p.concurrency(), container));
         } catch (RuntimeException failure) {
             container.stop();
             throw failure;
         }
     }
 
+    long localListenerCount() { return listeners.values().stream().filter(l -> l.container().isRunning()).count(); }
+
+    long localConsumerCount() {
+        return listeners.values().stream().filter(l->l.container().isRunning())
+                .mapToLong(l->l.container().getContainers().size()).sum();
+    }
+
+    double localMaxConsumerLag() {
+        return listeners.values().stream().filter(l->l.container().isRunning())
+                .flatMap(l->l.container().metrics().values().stream())
+                .flatMap(m->m.entrySet().stream())
+                .filter(e->e.getKey().name().equals("records-lag-max")
+                        && e.getKey().group().equals("consumer-fetch-manager-metrics")
+                        && e.getValue().metricValue() instanceof Number)
+                .mapToDouble(e->((Number)e.getValue().metricValue()).doubleValue())
+                .filter(v->Double.isFinite(v)&&v>=0).max().orElse(Double.NaN);
+    }
+
     @PreDestroy
     synchronized void close() {
-        ready = false;
         for (Long id : new ArrayList<>(listeners.keySet())) stop(id);
     }
 }

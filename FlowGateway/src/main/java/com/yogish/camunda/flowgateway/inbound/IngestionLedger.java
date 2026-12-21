@@ -29,7 +29,9 @@ class IngestionLedger {
                  String instanceKey, String failureCode, String failureReason, String technicalDetail,
                  String operatorReason, OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime resolvedAt,
                  boolean leaseActive) {}
-    record Claim(Decision decision, Entry entry, UUID token) {}
+    record Claim(Decision decision, Entry entry, UUID token, boolean duplicate) {
+        Claim(Decision decision,Entry entry,UUID token) { this(decision,entry,token,false); }
+    }
     record Receipt(String topic, int partition, String offset, long recordTimestamp) {}
     record Header(String name, String valueBase64) {}
     private static final String SELECT="select *, coalesce(lease_expires_at>now(),false) as lease_active from ingestion_record ";
@@ -120,20 +122,20 @@ class IngestionLedger {
         return db.queryForObject(SELECT+"where ingestion_id=? for update",ROW,id);
     }
     private Claim claimExisting(Entry e) {
-        if(e.status()==Status.DISPATCHING && e.leaseActive()) return new Claim(Decision.WAIT,e,null);
+        if(e.status()==Status.DISPATCHING && e.leaseActive()) return new Claim(Decision.WAIT,e,null,true);
         Decision decision=switch(e.status()) {
             case RECEIVED, RETRY_PENDING -> Decision.DISPATCH;
             case DISPATCHING -> Decision.RECONCILE;
             default -> Decision.ACK;
         };
-        if(decision==Decision.ACK) return new Claim(decision,e,null);
+        if(decision==Decision.ACK) return new Claim(decision,e,null,true);
         UUID token=UUID.randomUUID();
         db.update("""
                 update ingestion_record set status='DISPATCHING',lease_token=?,lease_expires_at=now()+(? * interval '1 millisecond'),
                   dispatch_attempts=dispatch_attempts+?,updated_at=now() where ingestion_id=?
                 """,token,decision==Decision.DISPATCH?limits.dispatchLease:limits.reconciliationLease,
                 decision==Decision.DISPATCH?1:0,e.id());
-        return new Claim(decision,lock(e.id()),token);
+        return new Claim(decision,lock(e.id()),token,e.status()!=Status.RECEIVED);
     }
 
     /** No search on the normal path. Handoff commits the raw record and due time atomically. */
@@ -154,6 +156,12 @@ class IngestionLedger {
         tx.executeWithoutResult(s -> {
             requireOwned(c,Status.DISPATCHING);
             saveFailure(c.entry().id(),c.token(),record,failure,Status.RETRY_PENDING);
+        });
+    }
+    void reject(Claim c,ConsumerRecord<byte[],byte[]> record,GatewayException failure) {
+        tx.executeWithoutResult(s -> {
+            requireOwned(c,Status.DISPATCHING);
+            saveFailure(c.entry().id(),c.token(),record,failure,Status.SYSTEM_REJECTED);
         });
     }
     private void saveFailure(String id,UUID token,ConsumerRecord<byte[],byte[]> record,GatewayException failure,Status status) {

@@ -23,7 +23,10 @@ class GatewayWiringTest {
             assertNotNull(context.getBean(IngestionReconciliation.class));
             assertNotNull(context.getBean(IngestionRecoveryApi.class));
             assertEquals(1,context.getBeansOfType(CamundaClient.class).size());
-            assertEquals(5,context.getBean(JdbcTemplate.class).queryForObject(
+            assertNotNull(context.getBean(HttpIdempotency.class));
+            assertNotNull(context.getBean(GatewayMetrics.class));
+            assertNotNull(context.getBean(BacklogMetrics.class));
+            assertEquals(7,context.getBean(JdbcTemplate.class).queryForObject(
                     "select count(*) from flyway_schema_history where success and version is not null",Integer.class));
         }
     }

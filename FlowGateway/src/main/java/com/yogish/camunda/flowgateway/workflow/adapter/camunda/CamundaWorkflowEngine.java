@@ -62,7 +62,8 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
                 var command = client.newCreateInstanceCommand().bpmnProcessId(processId);
                 var selected = requestedVersion == null ? command.latestVersion() : command.version(requestedVersion);
                 var prepared=selected.variables(payload);
-                instance = payload instanceof BpmnInboundVariables.ProfileStart start && start.flowIngestionId()!=null
+                instance = (payload instanceof BpmnInboundVariables.ProfileStart start && start.flowIngestionId()!=null
+                        || payload instanceof BpmnInboundVariables.HttpStart)
                         ? prepared.requestTimeout(Duration.ofMillis(dispatchTimeoutMs)).send().join(dispatchTimeoutMs,TimeUnit.MILLISECONDS)
                         : prepared.send().join();
             } catch (RuntimeException failure) {

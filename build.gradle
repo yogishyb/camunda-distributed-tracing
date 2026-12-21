@@ -55,6 +55,10 @@ subprojects {
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs += '-parameters'
+    }
+
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         def agent = configurations.mockitoAgent
@@ -160,6 +164,7 @@ project(':FlowGateway') {
         implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
         implementation 'org.springframework.cloud:spring-cloud-starter-config'
         implementation 'org.springframework.boot:spring-boot-starter-actuator'
+        runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     }
     tasks.withType(Test).configureEach {
         systemProperty 'spring.cloud.config.enabled', 'false'

@@ -9,19 +9,24 @@ import org.springframework.stereotype.Component;
 @Component
 class CamundaIngestionLookup {
     enum Kind { FOUND, NOT_FOUND, MULTIPLE, UNAVAILABLE }
-    record Result(Kind kind, Long instanceKey, String detail) {}
+    record Result(Kind kind, Long instanceKey, String detail, Integer version) {
+        Result(Kind kind,Long instanceKey,String detail) { this(kind,instanceKey,detail,null); }
+    }
     private final CamundaClient client;
     private final RecoveryLimits limits;
     CamundaIngestionLookup(CamundaClient client, RecoveryLimits limits) {
         this.client=client; this.limits=limits;
     }
     Result find(IngestionLedger.Entry e) {
+        return find(e.id(),e.workflow(),e.version());
+    }
+    Result find(String id,String workflow,Integer version) {
         io.camunda.client.api.CamundaFuture<?> future=null;
         try {
             var request=client.newProcessInstanceSearchRequest()
                     .filter(f->{
-                        f.variables(Map.of("flowIngestionId",e.id())).processDefinitionId(e.workflow());
-                        if(e.version()!=null) f.processDefinitionVersion(e.version());
+                        f.variables(Map.of("flowIngestionId",id)).processDefinitionId(workflow);
+                        if(version!=null) f.processDefinitionVersion(version);
                     }).page(p->p.limit(100)).send();
             future=request;
             var page=request.get(limits.searchTimeout,TimeUnit.MILLISECONDS);
@@ -31,7 +36,10 @@ class CamundaIngestionLookup {
             if(keys.size()>1 || page.items().size()>=100) return new Result(Kind.MULTIPLE,null,"Ambiguous engine search results");
             if(keys.isEmpty()) return new Result(Kind.NOT_FOUND,null,"No indexed root instance yet");
             if(keys.getFirst()==null || keys.getFirst()<=0) return new Result(Kind.UNAVAILABLE,null,"Invalid engine search result");
-            return new Result(Kind.FOUND,keys.getFirst(),null);
+            Integer actualVersion=page.items().stream()
+                    .filter(i->keys.getFirst().equals(i.getProcessInstanceKey()))
+                    .map(i->i.getProcessDefinitionVersion()).filter(java.util.Objects::nonNull).findFirst().orElse(version);
+            return new Result(Kind.FOUND,keys.getFirst(),null,actualVersion);
         } catch(InterruptedException ex) {
             if(future!=null) future.cancel(false);
             Thread.currentThread().interrupt();

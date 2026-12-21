@@ -18,6 +18,8 @@ This is the discussion record for the Gateway refactor. It captures decisions, r
 | Three scheduled workers per pod, leases and skip-locked | Bounded concurrency, multiple replicas and safe takeover; one lookup per lease | One long running job per event ties up workers for minutes. Holding a lock through searches blocks other workers. |
 | Profile-specific recovery policy plus platform limits | Business chooses permitted delay/deadline; platform protects availability | Global one-size-fits-all policy lacks flexibility; unconstrained per-profile delays can overwhelm scheduling. |
 | Operator confirmed versus operator rejected | Explicit business outcome and auditable reason; do not treat read/acknowledge as resolution | Manual duplicate send or forced acceptance without evidence risks loss/duplication. No resend button yet. |
+| Explicit pod-local listener start/stop | Avoid prematurely implementing distributed ownership / split-brain handling | No failover or automatic listener restoration; see the separate [architecture backlog](architecture-backlog.md). |
+| Optional HTTP idempotency key | Backwards compatible API with durable duplicate protection and direct-start recovery | Clients without keys and manual test operations retain existing behaviour. Uncertain publication has no reliable indexed receipt lookup. |
 | No claim of exactly-once across systems | Kafka, PostgreSQL and Camunda have independent durability and failures | Native engine dedup scopes/TTL do not make ordinary direct starts globally exactly-once; potential future BPMN admission and idempotent external effects. |
 
 ## Known limits and follow-up
@@ -28,4 +30,4 @@ This is the discussion record for the Gateway refactor. It captures decisions, r
 - A duplicate event ID with different bytes is a terminal conflict, not a data update.
 - Existing V4 failure history is retained; it has no reliable flowIngestionId for historical ambiguous starts.
 - Runtime APIs are unauthenticated local administration today. Raw failure payloads require policy and protection before production.
-- Reconciliation alerts currently consist of durable manual-review state and structured warning logs. Real alert delivery, metrics, retention, and live Camunda/worker end-to-end tests remain pending.
+- Reconciliation alerts currently consist of durable manual-review state and structured warning logs. Operational metrics are implemented; external alert delivery, retention, and live Camunda/worker end-to-end tests remain pending.

@@ -139,19 +139,16 @@ class WorkflowContractTest {
                 Element output = (Element) task.getElementsByTagName("zeebe:output").item(0);
                 NodeList inputs = task.getElementsByTagName("zeebe:input");
                 boolean payment = model.equals("PAYMENT_INITIATION_PROCCESSOR_WORKFLOW");
-                if (payment) {
-                    Element snapshot = (Element) inputs.item(inputs.getLength() - 1);
-                    assertEquals("previousWorkerOutputs", snapshot.getAttribute("target"));
-                    assertEquals("=workerResult", snapshot.getAttribute("source"));
-                    assertEquals("workerResult", output.getAttribute("target"));
-                    assertEquals("=context merge([previousWorkerOutputs, { " + name
-                            + ": workerResult." + name + " }])", output.getAttribute("source"));
-                } else {
-                    assertEquals("=workerResult." + name, output.getAttribute("source"));
-                    assertEquals("workerResult." + name, output.getAttribute("target"));
+                assertEquals("=workerResult." + name, output.getAttribute("source"));
+                String expectedTarget="workerOutputData." + (payment && name.equals("notification")?"notificationResult":name);
+                assertEquals(expectedTarget,output.getAttribute("target"));
+                if (!targets.add(expectedTarget)) {
+                    // Payment's two alternative transformers share a destination intentionally.
+                    assertTrue(payment && name.equals("transformationResult"));
+                    assertTrue(Set.of("Transform","Activity_1gr53it").contains(task.getAttribute("id")));
+                    assertExclusiveAlternativeTransformers(document);
                 }
-                assertTrue(targets.add(name));
-                int configCount = inputs.getLength() - (payment ? 1 : 0);
+                int configCount = inputs.getLength();
                 if (type.equals("data-transformer")) {
                     assertEquals(0, configCount);
                 } else {
@@ -193,4 +190,25 @@ class WorkflowContractTest {
             }
         }
     }
+    private static void assertExclusiveAlternativeTransformers(Document document) {
+        var flows=document.getElementsByTagName("sequenceFlow");
+        var incoming=new java.util.HashMap<String,String>();
+        var outgoing=new java.util.HashMap<String,String>();
+        for(int i=0;i<flows.getLength();i++) {
+            Element flow=(Element)flows.item(i);
+            String source=flow.getAttribute("sourceRef"), target=flow.getAttribute("targetRef");
+            if(Set.of("Transform","Activity_1gr53it").contains(target)) incoming.put(target,source);
+            if(Set.of("Transform","Activity_1gr53it").contains(source)) outgoing.put(source,target);
+        }
+        assertEquals(2,incoming.size());
+        assertEquals(2,outgoing.size());
+        assertEquals(1,new HashSet<>(incoming.values()).size());
+        assertEquals(1,new HashSet<>(outgoing.values()).size());
+        var gateways=document.getElementsByTagName("exclusiveGateway");
+        Set<String> ids=new HashSet<>();
+        for(int i=0;i<gateways.getLength();i++) ids.add(((Element)gateways.item(i)).getAttribute("id"));
+        assertTrue(ids.containsAll(incoming.values()));
+        assertTrue(ids.containsAll(outgoing.values()));
+    }
+
 }

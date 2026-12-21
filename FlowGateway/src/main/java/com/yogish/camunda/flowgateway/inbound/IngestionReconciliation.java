@@ -15,8 +15,13 @@ class IngestionReconciliation {
     private final CamundaIngestionLookup lookup;
     private final ThreadPoolExecutor pool;
     private final int workers;
+    private final GatewayMetrics metrics;
     IngestionReconciliation(IngestionLedger ledger,CamundaIngestionLookup lookup,RecoveryLimits limits) {
-        this.ledger=ledger;this.lookup=lookup;this.workers=limits.workers;
+        this(ledger,lookup,limits,GatewayMetrics.standalone());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    IngestionReconciliation(IngestionLedger ledger,CamundaIngestionLookup lookup,RecoveryLimits limits,GatewayMetrics metrics) {
+        this.ledger=ledger;this.lookup=lookup;this.workers=limits.workers;this.metrics=metrics;
         this.pool=new ThreadPoolExecutor(workers,workers,0,TimeUnit.MILLISECONDS,new SynchronousQueue<>(),
                 Thread.ofPlatform().name("ingestion-reconciliation-",0).factory(),new ThreadPoolExecutor.AbortPolicy());
     }
@@ -31,13 +36,19 @@ class IngestionReconciliation {
         try {
             ledger.claimDue().ifPresent(c->{
                 var result=lookup.find(c.entry());
-                if(result.kind()==CamundaIngestionLookup.Kind.FOUND) ledger.accepted(c,result.instanceKey());
-                else if(ledger.unresolved(c,result.kind()==CamundaIngestionLookup.Kind.MULTIPLE,result.detail()))
+                metrics.lookup("scheduled",result.kind());
+                if(result.kind()==CamundaIngestionLookup.Kind.FOUND) {
+                    ledger.accepted(c,result.instanceKey());
+                    metrics.disposition(IngestionLedger.Status.ACCEPTED);
+                } else if(ledger.unresolved(c,result.kind()==CamundaIngestionLookup.Kind.MULTIPLE,result.detail())) {
+                    metrics.disposition(IngestionLedger.Status.MANUAL_REVIEW_REQUIRED);
                     log.warn("Manual ingestion review required: profile={} ingestionId={} reason={}",
                             c.entry().profileId(),c.entry().id(),result.detail());
+                }
             });
         } catch(RuntimeException ex) {
             // Lease expiry enables recovery by another worker. No dispatch is attempted by this component.
+            metrics.error("reconciliation");
             log.warn("Ingestion reconciliation interrupted ({})",ex.getClass().getSimpleName());
         }
     }

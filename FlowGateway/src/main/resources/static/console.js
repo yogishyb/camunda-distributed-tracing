@@ -71,10 +71,10 @@ function render() {
         '</small></td><td><span>'+row.status+'</span></td><td>'+uploadButton(p)+'<button class="secondary" data-toggle="'+p.id+'">'+
         (p.active?'Deactivate':'Activate')+'</button></td></tr>';
     }
-    return '<tr>'+profileCell(p,p.cluster)+'<td>'+esc(p.topic)+'<small>'+esc(p.groupId)+
+    return '<tr>'+profileCell(p,p.cluster)+'<td>'+esc(p.topic)+'<small>'+esc(p.groupId)+' · '+p.concurrency+' consumers/pod'+
       '</small></td><td>'+esc(p.message)+' · v'+p.messageVersion+'<small>'+esc(p.workflow)+' · '+(p.workflowVersion?'v'+p.workflowVersion:'Latest')+
       '</small></td><td><span class="'+row.status+'">'+row.status+'</span></td><td>'+uploadButton(p)+'<button class="secondary" data-toggle="'+p.id+'">'+
-      (p.active?'Deactivate':'Activate')+'</button></td></tr>';
+      (row.status==='Stopped'||row.status==='Inactive'?'Start on this pod':'Stop on this pod')+'</button></td></tr>';
   }).join('');
   el('list').innerHTML = '<table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
 }
@@ -110,7 +110,7 @@ async function discover() {
 function profileFields() {
   const form = el('profileForm').elements;
   const direct = !isHttp() || form.mode.value === 'DIRECT';
-  for (const field of ['cluster','topic','groupId','mode','workflow','workflowVersion']) {
+  for (const field of ['cluster','topic','groupId','concurrency','mode','workflow','workflowVersion']) {
     const hidden = field === 'mode' ? !isHttp() : field.startsWith('workflow') ? !direct : isHttp();
     form[field].closest('label').hidden = hidden;
     form[field].disabled = hidden;
@@ -122,7 +122,7 @@ function profileFields() {
   form.namedItem('name').placeholder = isHttp() ? 'claim-intake' : 'Claims intake';
   el('help').textContent = isHttp() ? 'Use letters, digits, underscores or hyphens for the route. Activate it after saving.' +
     (direct ? '' : ' The definition name must match the Zeebe subscription.') :
-    'Saved inactive. A new group starts from the earliest retained record.';
+    'Saved inactive. Starting creates consumers only on this pod. A new group starts from the earliest retained record.';
 }
 el('action').onchange = profileFields;
 function openForm(profile, sample) {
@@ -160,9 +160,11 @@ el('list').onclick = async e => {
   }
   if (b.dataset.view) openForm(false,messages.find(m=>m.id===Number(b.dataset.view)));
   if (!b.dataset.toggle) return;
-  const p = currentProfiles().find(x=>x.profile.id===Number(b.dataset.toggle)).profile;
+  const row = currentProfiles().find(x=>x.profile.id===Number(b.dataset.toggle));
+  const p = row.profile;
+  const start = isHttp() ? !p.active : row.status==='Stopped'||row.status==='Inactive';
   b.disabled = true;
-  try { await api((isHttp()?'http/':'profiles/')+p.id+'/active','PUT',!p.active); await refresh(); }
+  try { await api((isHttp()?'http/':'profiles/')+p.id+'/active','PUT',start); await refresh(); }
   catch (error) { el('notice').textContent = error.message; b.disabled = false; }
 };
 for (const form of document.querySelectorAll("#messageForm,#profileForm")) form.onsubmit = async e => {
@@ -178,6 +180,7 @@ for (const form of document.querySelectorAll("#messageForm,#profileForm")) form.
     } else {
       data.messageId = Number(data.messageId);
       data.workflowVersion = Number(data.workflowVersion) || null;
+      if (!isHttp()) data.concurrency = Number(data.concurrency);
       await api(isHttp()?'http':'profiles','POST',data);
     }
     modal.close(); el('search').value=''; await refresh();

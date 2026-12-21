@@ -30,9 +30,15 @@ public final class BpmnInboundVariables {
                 envelope.payload(), envelope.attributes(), envelope.receivedAt());
     }
 
+    /** Keep the existing HTTP BPMN shape while adding a root reconciliation identifier. */
+    public record HttpStart(Map<String, ?> connectionProfileInboundMessage, WorkflowContext workflowContext,
+                            String flowIngestionId) {}
+
     static Object directStart(RuntimeProfile profile, InboundEnvelope envelope, WorkflowContext context, String ingestionId) {
-        if (envelope.source() == InboundEnvelope.Source.HTTP)
-            return new MessageStartVariables(httpMessage(profile.message().name(), envelope), context);
+        if (envelope.source() == InboundEnvelope.Source.HTTP) {
+            var variables=new MessageStartVariables(httpMessage(profile.message().name(), envelope), context);
+            return ingestionId==null?variables:new HttpStart(variables.connectionProfileInboundMessage(),context,ingestionId);
+        }
         var message = new ProfileMessage(envelope.messageId(), profile.name(), profile.message().version(),
                 envelope.source().name(), envelope.payload(), envelope.headers(), envelope.sourceMetadata(), envelope.receivedAt());
         return new ProfileStart(Map.of(profile.message().name(), message), context, ingestionId);

@@ -12,7 +12,9 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 /** Length-prefix components so delimiters cannot create accidental collisions. */
 final class IngestionIdentity {
-    private static final ObjectMapper JSON=new ObjectMapper();
+    private static final ObjectMapper JSON=new ObjectMapper()
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
     private IngestionIdentity() {}
     static String physical(long profile, RuntimeProfile.KafkaSource source, ConsumerRecord<byte[],byte[]> r) {
         return hash("RECORD",Long.toString(profile),source.cluster(),source.groupId(),r.topic(),

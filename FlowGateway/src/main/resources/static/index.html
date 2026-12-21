@@ -29,6 +29,7 @@
 <div class="row"><label>Topic<select name="topic" required id="topic"></select></label>
 <label>Consumer group<input name="groupId" required maxlength="200" list="groups" placeholder="Select or enter a group"></label></div>
 <datalist id="groups"></datalist><p id="discovery"></p>
+<label>Local consumer concurrency<input type="number" name="concurrency" min="1" max="64" value="1" required></label>
 <label>Message definition<select name="messageId" id="definition" required></select></label>
 <div class="row"><label>BPMN process ID<input name="workflow" maxlength="200" required placeholder="kafka-intake"></label>
 <label>Workflow version<input type="number" min="1" max="2147483647" name="workflowVersion" placeholder="Latest"></label></div>

@@ -58,13 +58,13 @@ class InboundIntegrationTest {
     }
 
     @Test
-    void activatedProfileConsumesAndRestoresFromPostgres() throws Exception {
+    void activatedProfileConsumesAndRequiresExplicitRestart() throws Exception {
         var kafka = new EmbeddedKafkaKraftBroker(1, 1, "claims", "claims-next");
         try (var pg = EmbeddedPostgres.builder().setServerConfig("unix_socket_directories", "").start()) {
             kafka.afterPropertiesSet();
             var ds = pg.getPostgresDatabase();
             var flyway = Flyway.configure().dataSource(ds).load();
-            assertEquals(5, flyway.migrate().migrationsExecuted);
+            assertEquals(7, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             var store = new ProfileStore(new JdbcTemplate(ds));
             var clusters = new Clusters(Map.of("local", kafka.getBrokersAsString()));
@@ -113,8 +113,10 @@ class InboundIntegrationTest {
                 when(httpEngine.start(anyString(), anyString(), any(), any())).thenReturn(new WorkflowEngine.StartResult(123, "claim-process", 2));
                 when(httpEngine.publishStartMessage(any())).thenReturn(new WorkflowEngine.MessageReceipt("start", 124));
                 when(httpEngine.publishCallback(any())).thenReturn(new WorkflowEngine.MessageReceipt("callback", 125));
+                var httpDispatcher=new RuntimeDispatcher(httpEngine,tracing);
+                var httpIdempotency=new HttpIdempotency(db,manager,limits,httpDispatcher,lookup,GatewayMetrics.standalone());
                 var starts = MockMvcBuilders.standaloneSetup(new InstanceController(service, resolver,
-                        new RuntimeDispatcher(httpEngine, tracing))).build();
+                        httpDispatcher,httpIdempotency),new HttpIdempotencyApi(httpIdempotency)).build();
                 mvc.perform(post("/api/inbound/http").contentType("application/json").content("""
                         {"name":"claims","mode":"DIRECT","messageId":1,"workflow":"claim-process","workflowVersion":2}
                         """)).andExpect(status().isCreated());
@@ -134,6 +136,13 @@ class InboundIntegrationTest {
                 verify(httpEngine, times(2)).start(eq("claim-process"), eq("2"), eq(originHttp), httpVariables.capture());
                 var fileStart = (MessageStartVariables) httpVariables.getValue().apply(new WorkflowContext(null, originHttp));
                 assertEquals(2, fileStart.connectionProfileInboundMessage().get("CLAIM_RECEIVED").attributes().get("revision").intValue());
+                for(int i=0;i<2;i++) starts.perform(post("/ingestion/claims").contentType("application/json")
+                        .header("Idempotency-Key","http-key").content("{}")).andExpect(status().isOk());
+                verify(httpEngine,times(3)).start(eq("claim-process"),eq("2"),eq(originHttp),httpVariables.capture());
+                var keyedHttp=(BpmnInboundVariables.HttpStart)httpVariables.getValue().apply(new WorkflowContext(null,originHttp));
+                assertEquals(IngestionIdentity.hash("HTTP_DIRECT","1","http-key"),keyedHttp.flowIngestionId());
+                starts.perform(get("/api/inbound/http/1/idempotency").param("action","DIRECT").header("Idempotency-Key","http-key"))
+                        .andExpect(status().isOk()).andExpect(MockMvcResultMatchers.jsonPath("$.status").value("ACCEPTED"));
                 http.activate(1,false);
                 starts.perform(post("/ingestion/claims").contentType("application/json").content("{}"))
                         .andExpect(status().isNotFound());
@@ -154,7 +163,7 @@ class InboundIntegrationTest {
                 assertTrue(api.metadata("local").topics().contains("claims"));
                 mvc.perform(post("/api/inbound/profiles").contentType("application/json").content("""
                         {"name":"Claims","cluster":"local","topic":"claims","groupId":"claim-test",
-                         "messageId":1,"workflow":"kafka-intake","workflowVersion":3}
+                         "messageId":1,"workflow":"kafka-intake","workflowVersion":3,"concurrency":2}
                         """)).andExpect(status().isCreated());
                 assertEquals("Inactive", api.profiles().getFirst().status());
                 failureMvc.perform(get("/api/inbound/profiles/1/recovery-policy/limits"))
@@ -175,6 +184,16 @@ class InboundIntegrationTest {
                 mvc.perform(put("/api/inbound/profiles/1/active").contentType("application/json")
                         .content("true")).andExpect(status().isNoContent());
                 awaitListening(api);
+                assertEquals(2, listeners.localConsumerCount());
+                listeners.setActive(1,true); // idempotent local start
+                assertEquals(2,listeners.localConsumerCount());
+                var otherPod=new InboundListeners(store,clusters,processor,500);
+                try {
+                    assertEquals("Stopped",otherPod.status(store.get(1)));
+                    assertEquals(409,assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                            ()->otherPod.setActive(1,false)).getStatusCode().value());
+                    assertTrue(store.get(1).active());
+                } finally { otherPod.close(); }
                 producer.send(new ProducerRecord<String,String>("claims", "deleted", null)).get();
                 try (var admin = Admin.create(Map.of("bootstrap.servers", kafka.getBrokersAsString()))) {
                     var partition = new TopicPartition("claims", 0);
@@ -242,20 +261,20 @@ class InboundIntegrationTest {
                 rejected.set(false);
                 await().atMost(Duration.ofSeconds(15)).until(()->committedOffset(kafka,"claims")==4L);
                 listeners.close();
-                listeners.restore();
+                // A restart does not restore a listener automatically.
+                assertEquals("Stopped",api.profiles().getFirst().status());
+                listeners.setActive(1,true);
                 awaitListening(api);
                 producer.send(new ProducerRecord<>("claims","key2",value)).get();
                 await().atMost(Duration.ofSeconds(15)).until(()->committedOffset(kafka,"claims")==5L);
-                store.activate(1,false);
-                listeners.reconcile();
+                listeners.setActive(1,false);
                 assertFalse(store.get(1).active());
                 assertEquals("Inactive",api.profiles().getFirst().status());
-                store.activate(1,true);
-                assertEquals("Stopped",api.profiles().getFirst().status());
-                listeners.reconcile();
+                listeners.setActive(1,true);
                 awaitListening(api);
+                listeners.setActive(1,false);
                 db.update("update inbound_profile set topic=? where id=?","claims-next",1L);
-                listeners.reconcile();
+                listeners.setActive(1,true);
                 awaitListening(api);
                 producer.send(new ProducerRecord<>("claims-next","next",value)).get();
                 await().atMost(Duration.ofSeconds(15)).until(()->committedOffset(kafka,"claims-next")==1L);

@@ -59,7 +59,11 @@ The reconciliation deadline is the persisted handoff time plus per-connection re
 
 Example: initial 5s, maximum 60s, review after 5 minutes. A temporary indexing failure can therefore be investigated while unrelated Kafka records continue. Multiple roots require immediate manual review.
 
-A manual-review timestamp is persisted and a WARNING is logged on transition to manual review in scheduled reconciliation (or on immediate multiple-match review). Manual-review state is durable and queryable via the runtime API. External alert delivery, escalation, read/unread tracking and monitoring metrics are future integrations, not implemented notification guarantees.
+A manual-review timestamp is persisted and a WARNING is logged on transition to manual review in scheduled reconciliation (or on immediate multiple-match review). Manual-review state is durable and queryable via the runtime API. Operational metrics are available; external alert delivery, escalation and read/unread tracking are future integrations, not implemented notification guarantees.
+
+## Listener crash and delayed redelivery
+
+The scheduled Kafka worker handles durable UNKNOWN_RETRY_SCHEDULED entries independently of listener health. A stale DISPATCHING entry is recovered on Kafka redelivery (its source bytes may not yet exist in PostgreSQL); if the local listener stopped or the pod crashed, manually restart on a healthy pod. There is no automatic listener restoration in this release. The separate architecture backlog records that trade-off.
 
 ## Safety invariants
 

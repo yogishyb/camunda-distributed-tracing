@@ -21,7 +21,7 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
-          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation"/>
+          <zeebe:output source="=workerResult.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -42,7 +42,7 @@
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.paymentId"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=workerOutputData.first" target="workerOutputData.first"/>
+          <zeebe:output source="=workerResult.first" target="workerOutputData.first"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>
@@ -57,7 +57,7 @@
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw $p.beneficiary.name"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=workerOutputData.data_transformer_B" target="workerOutputData.data_transformer_B"/>
+          <zeebe:output source="=workerResult.data_transformer_B" target="workerOutputData.data_transformer_B"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F3</incoming>

@@ -16,8 +16,14 @@ import org.springframework.stereotype.Service;
 public class RuntimeDispatcher {
     private final WorkflowEngine engine;
     private final WorkflowTracing tracing;
+    private final GatewayMetrics metrics;
 
     public RuntimeDispatcher(WorkflowEngine engine, WorkflowTracing tracing) {
+        this(engine,tracing,GatewayMetrics.standalone());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    RuntimeDispatcher(WorkflowEngine engine, WorkflowTracing tracing, GatewayMetrics metrics) {
+        this.metrics=metrics;
         this.engine = engine;
         this.tracing = tracing;
     }
@@ -71,11 +77,17 @@ public class RuntimeDispatcher {
     }
 
     private WorkflowEngine.StartResult startWorkflow(RuntimeProfile profile, InboundEnvelope envelope, DirectStart action, String ingestionId) {
-        var result = engine.start(action.workflow(), action.versionSelector(), profile.origin(),
-                context -> BpmnInboundVariables.directStart(profile, envelope, context, ingestionId));
-        log.info("Instance {} created for flow {} ({} profile {})",
-                result.instanceKey(), result.workflowName(), profile.ref().transport(), profile.id());
-        return result;
+        long start=System.nanoTime();
+        String source=envelope.source().name().toLowerCase(java.util.Locale.ROOT);
+        String outcome="failed";
+        try {
+            var result = engine.start(action.workflow(), action.versionSelector(), profile.origin(),
+                    context -> BpmnInboundVariables.directStart(profile, envelope, context, ingestionId));
+            log.info("Instance {} created for flow {} ({} profile {})",
+                    result.instanceKey(), result.workflowName(), profile.ref().transport(), profile.id());
+            outcome="accepted";
+            return result;
+        } finally { metrics.dispatch(source,outcome,System.nanoTime()-start); }
     }
 
     private static void validate(RuntimeProfile profile, InboundEnvelope envelope) {
