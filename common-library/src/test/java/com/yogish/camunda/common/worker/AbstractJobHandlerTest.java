@@ -79,7 +79,7 @@ class AbstractJobHandlerTest {
         when(job.getRetries()).thenReturn(3);
         handler.handle(commands, job);
         verify(commands.newFailCommand(0L).retries(2).retryBackoff(Duration.ofSeconds(5))
-                .errorMessage("validate failed: IllegalArgumentException")).send();
+                .errorMessage(startsWith("validate failed: IllegalArgumentException [flow-v1 backoff=5000ms "))).send();
         verify(commands, never()).newCompleteCommand(anyLong());
     }
 

@@ -44,7 +44,7 @@ class MailNotificationWorkerTest {
         worker.handle(commands, job);
 
         verify(commands.newFailCommand(0L).retries(2).retryBackoff(Duration.ofMinutes(15))
-                .errorMessage("example failed: MailAuthenticationException")).send();
+                .errorMessage(startsWith("example failed: MailAuthenticationException [flow-v1 backoff=900000ms "))).send();
         verify(commands, never()).newCompleteCommand(anyLong());
     }
 }

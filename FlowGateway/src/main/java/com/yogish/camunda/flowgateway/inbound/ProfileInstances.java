@@ -29,6 +29,13 @@ public class ProfileInstances {
         }
     }
 
+    boolean contains(Origin origin, long key) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+                select exists (select 1 from connection_profile_instance
+                    where profile_type=? and profile_id=? and process_instance_key=?)
+                """, Boolean.class, origin.transport(), origin.id(), key));
+    }
+
     List<Entry> page(Origin origin, long before, int limit) {
         return db.query("""
                 select entry_id, process_instance_key from connection_profile_instance
