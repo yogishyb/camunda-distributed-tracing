@@ -11,3 +11,5 @@ include 'common-library', 'StarterService', 'DataValidatorWorker', 'DataTransfor
 include 'FlowGateway', 'FlowConfig'
 
 include 'FlowStudio'
+
+include 'FlowManager'

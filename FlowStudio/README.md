@@ -81,3 +81,7 @@ The worker catalog is configured under flow.studio.workers. Each entry has job-t
 ## 8. Verification and limitations
 
 Run ./gradlew :FlowStudio:test for backend tests. Use the smoke test above to verify the browser import/export round trip. This is an initial implementation, not a verified Camunda Modeler replacement. Workflow persistence, deployment, DMN and the full Camunda properties panel are not implemented.
+
+## Optional design library and release review
+
+The BPMN editor remains standalone. To save draft revisions and prepare reviewable release manifests, start the [Flow Manager](../FlowManager/README.md) with its dedicated PostgreSQL database and enable Studio's local management bridge as documented there. Use **Design library** to save BPMN XML, message, connection and mapping JSON drafts and submit a pinned release manifest. Review approval does not deploy BPMN or update Gateway runtime configuration. Typed design editors, validation, authenticated review and release execution are follow-up work.
