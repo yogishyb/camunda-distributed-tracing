@@ -15,3 +15,7 @@ After an authentication failure such as Gmail `454 4.7.0`, the worker pauses new
 If an SMTP send fails after submission, the worker closes the connection and leaves retries to Camunda. A lost acknowledgement can still lead to duplicate mail. Check delivery before manually retrying an uncertain send.
 
 The tests use mocks and a loopback SMTP server. They do not contact Gmail or deliver email.
+
+### Planned circuit breaker and worker admission control
+
+See [SMTP circuit breaker design](docs/smtp-circuit-breaker.md). Authentication cooldown already prevents repeated login attempts locally; the next enhancement stops acquiring new jobs during an outage, defers already-activated unsent jobs without burning retries, and probes SMTP before resuming. This is planned, not implemented.

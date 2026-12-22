@@ -21,12 +21,13 @@ flowchart LR
     Starter[StarterService - retained] --> Zeebe
 ```
 
-[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. Each application loads its own local Spring Boot configuration and environment overrides. [Flow Config](FlowConfig/README.md) is retained as an optional standalone server; no application requires it at startup. Gateway connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. The shared FlowUI and initial Flow Studio editor are available; management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Definitively rejected retryable commands keep their offsets uncommitted; unknown Camunda outcomes transfer durably to PostgreSQL reconciliation before offset acknowledgement, and terminal rejections require a durable failure record. See the [Gateway delivery design](FlowGateway/docs/delivery-and-idempotency.md). The new Gateway UI exposes ingestion and failure history; Studio design-time views are separate.
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. Each application loads its own local Spring Boot configuration and environment overrides. [Flow Config](FlowConfig/README.md) is retained as an optional standalone server; no application requires it at startup. Gateway connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. The shared FlowUI, initial Flow Studio editor and Flow Manager design/release-review foundation are available; actual deployment and production security remain pending. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Definitively rejected retryable commands keep their offsets uncommitted; unknown Camunda outcomes transfer durably to PostgreSQL reconciliation before offset acknowledgement, and terminal rejections require a durable failure record. See the [Gateway delivery design](FlowGateway/docs/delivery-and-idempotency.md). The new Gateway UI exposes ingestion and failure history; Studio design-time views are separate.
 
 | Module | Responsibility |
 |---|---|
 | [Flow Gateway](FlowGateway/README.md) | Kafka and HTTP intake, connection management and delivery monitoring |
-| [Flow Studio](FlowStudio/README.md) | BPMN design-time editor and worker catalog |
+| [Flow Studio](FlowStudio/README.md) | BPMN design-time editor, worker catalog and optional Manager-backed design library |
+| [Flow Manager](FlowManager/README.md) | Immutable design revisions and release review (deployment execution pending) |
 | [FlowUI](FlowUI/README.md) | Shared React frontend for Gateway and Studio with Axios and Vite |
 | [Flow Config](FlowConfig/README.md) | Optional centralized Spring application properties (not used by the running components) |
 | [StarterService](StarterService/README.md) | Retained legacy application |
@@ -34,6 +35,10 @@ flowchart LR
 | [Data Transformer Worker](DataTransformerWorker/README.md) | Camunda transformation jobs |
 | [Mail Notification Worker](MailNotificationWorker/README.md) | Camunda notification jobs |
 | [Common Library](common-library/README.md) | Shared Java library, not a running service |
+
+## Product roadmap
+
+See the [consolidated product roadmap](docs/flow-platform-roadmap.md) for completed capabilities, current development priorities, tests and deferred enhancements. [Security requirements](docs/flow-platform-security-backlog.md) are mandatory before external exposure. The [SMTP circuit breaker design](MailNotificationWorker/docs/smtp-circuit-breaker.md) tracks mail resilience separately from security.
 
 ## Start the React development server
 
