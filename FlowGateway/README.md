@@ -75,6 +75,7 @@ Restart Gateway and reload the page after changing the URL. Both Vite and the pa
 - [Recovery configuration, limits, APIs and migration](docs/recovery-operations.md)
 - [Design decisions, alternatives and trade-offs](docs/decisions.md)
 - [Deferred distributed listener architecture backlog](docs/architecture-backlog.md)
+- [Deferred platform security requirements](../docs/flow-platform-security-backlog.md) (required before external/production exposure)
 - [HTTP idempotency](docs/http-idempotency.md)
 - [Operational metrics](docs/operational-metrics.md)
 - [Live Camunda validation checklist](docs/live-camunda-validation.md)
