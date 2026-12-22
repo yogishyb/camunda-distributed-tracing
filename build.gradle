@@ -77,6 +77,7 @@ subprojects {
             api 'io.opentelemetry:opentelemetry-sdk'
             implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
             implementation 'jakarta.annotation:jakarta.annotation-api'
+            testImplementation 'ch.qos.logback:logback-classic'
         }
         return
     }
