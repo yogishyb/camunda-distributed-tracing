@@ -1,16 +1,9 @@
 springBoot { mainClass = 'com.yogish.camunda.flowstudio.FlowStudioApplication' }
 dependencies { implementation 'org.springframework.boot:spring-boot-starter-web' }
-def flowUi = rootProject.file('FlowUI')
-tasks.register('buildFlowUi', Exec) {
-    workingDir flowUi
-    commandLine 'npm', 'run', 'build'
-    inputs.dir(new File(flowUi, 'src'))
-    inputs.files(new File(flowUi, 'package.json'), new File(flowUi, 'vite.config.ts'), new File(flowUi, 'index.html'), new File(flowUi, 'tsconfig.json'))
-    outputs.dir(new File(flowUi, 'dist'))
-}
+def flowUi = rootProject.tasks.named('buildFlowUi')
+tasks.register('buildFlowUi') { dependsOn flowUi }
 if (providers.gradleProperty('withFlowUi').isPresent()) {
     tasks.named('processResources') {
-        dependsOn tasks.named('buildFlowUi')
-        from(new File(flowUi, 'dist')) { into 'static/ui' }
+        from(flowUi) { into 'static/ui' }
     }
 }

@@ -141,6 +141,24 @@ project(':DataTransformerWorker') {
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-processor/requests')
 }
 
+// Gateway and Studio package the same Vite output. Only one task should write it.
+tasks.register('buildFlowUi', Exec) {
+    workingDir file('FlowUI')
+    inputs.dir('FlowUI/src')
+    inputs.files('FlowUI/package.json', 'FlowUI/package-lock.json', 'FlowUI/vite.config.ts',
+            'FlowUI/index.html', 'FlowUI/tsconfig.json')
+    outputs.dir('FlowUI/dist')
+
+    if (System.getProperty('os.name') == 'Mac OS X') {
+        // GUI launches can omit Homebrew. Let env resolve npm with the same PATH as node.
+        def path = providers.environmentVariable('PATH').getOrElse('/usr/bin:/bin')
+        environment 'PATH', "${path}:/opt/homebrew/bin:/usr/local/bin"
+        commandLine '/usr/bin/env', 'npm', 'run', 'build'
+    } else {
+        commandLine 'npm', 'run', 'build'
+    }
+}
+
 project(':FlowGateway') {
     sourceSets.test.resources.srcDir rootProject.file('CamundaModeler/FORMS')
     sourceSets.test.resources.srcDir rootProject.file('examples/payment-initiatioon-flow')
