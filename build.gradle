@@ -83,7 +83,7 @@ subprojects {
 
     apply plugin: 'org.springframework.boot'
     dependencies {
-        if (project.name != 'FlowConfig') implementation project(':common-library')
+        if (!(project.name in ['FlowConfig', 'FlowManager'])) implementation project(':common-library')
         implementation 'org.springframework.boot:spring-boot-starter'
     }
 

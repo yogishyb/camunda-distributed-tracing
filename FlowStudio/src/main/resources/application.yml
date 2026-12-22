@@ -18,3 +18,7 @@ flow:
       - job-type: mail-notification
         display-name: Mail Notification
         description: Send email notifications.
+
+    management:
+      enabled: ${FLOW_STUDIO_MANAGEMENT_ENABLED:false}
+      base-url: ${FLOW_MANAGER_URL:http://127.0.0.1:8093/flow-manager}
