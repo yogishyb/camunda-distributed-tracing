@@ -24,7 +24,7 @@ cd ..
 FLOW_STUDIO_MANAGEMENT_ENABLED=true SERVER_ADDRESS=127.0.0.1 ./gradlew :FlowStudio:bootRun -PwithFlowUi
 ```
 
-Open http://localhost:8092/flow-studio/ui/ and select **Design library**. The standalone BPMN editor remains available even when Manager is stopped. FLOW_MANAGER_URL defaults to http://127.0.0.1:8093/flow-manager. The bridge is disabled by default. Do not expose either development management API to untrusted users.
+Open http://localhost:8092/flow-studio/ui/ and select **Design library**. The standalone BPMN editor remains available even when Manager is stopped. FLOW_MANAGER_URL defaults to http://127.0.0.1:8093/flow-manager. The bridge is disabled by default and refuses to start unless Studio explicitly binds to 127.0.0.1 or ::1. Do not expose either development management API to untrusted users.
 
 ## Current API
 
@@ -37,7 +37,7 @@ Open http://localhost:8092/flow-studio/ui/ and select **Design library**. The st
 | GET | /api/deployments/{id} |
 | POST | /api/deployments/{id}/review |
 
-All paths are relative to /flow-manager. Lists support limit (max 100) and offset. Draft updates require expectedRevision, reject stale writes and append immutable revisions. A release contains one existing revision per artifact. Approval/rejection requires a reason, is recorded once and does not execute the release. The environment is a label, not a deployment target. Draft JSON is structurally validated only; full design-reference, schema, mapping and BPMN semantic checks are pending. Keep credentials and secrets out of draft content.
+All paths are relative to /flow-manager. Lists support limit (max 100) and offset. Draft updates require expectedRevision, reject stale writes and append immutable revisions. A release contains one existing revision per artifact. The UI requires inspection of the exact pinned revisions before approval. Approval/rejection requires a reason, is recorded once and does not execute the release. The environment is a label, not a deployment target. Draft JSON is structurally validated only; full design-reference, schema, mapping and BPMN semantic checks are pending. Keep credentials and secrets out of draft content.
 
 ## Verification and next steps
 

@@ -20,7 +20,10 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name="flow.studio.management.enabled",havingValue="true")
 class ManagementBridge {
     private final RestClient manager;
-    ManagementBridge(@Value("${flow.studio.management.base-url}") String baseUrl) {
+    ManagementBridge(@Value("${flow.studio.management.base-url}") String baseUrl,
+                     @Value("${server.address:}") String bindAddress) {
+        if (!"127.0.0.1".equals(bindAddress) && !"::1".equals(bindAddress))
+            throw new IllegalArgumentException("Unauthenticated Studio management bridge requires server.address=127.0.0.1 or ::1");
         var factory=new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(10));

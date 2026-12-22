@@ -26,6 +26,9 @@ export default function DesignWorkspace({ base, close, currentXml, openWorkflow 
   const [content,setContent]=useState(currentXml ? JSON.stringify({bpmnXml:currentXml},null,2) : templates.WORKFLOW);
   const [items,setItems]=useState<Item[]>([]), [releaseName,setReleaseName]=useState(''),[environment,setEnvironment]=useState('local');
   const [review,setReview]=useState<Release|null>(null),[reason,setReason]=useState('');
+  const [inspected,setInspected]=useState<string[]>([]),[preview,setPreview]=useState<Revision|null>(null);
+  const revisionKey=(item:Item)=>item.artifactId+':'+item.revision;
+  const allInspected=!!review&&review.items.every(item=>inspected.includes(revisionKey(item)));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const refresh=async()=>{await Promise.all([client.invalidateQueries({queryKey:['design-artifacts',base]}),client.invalidateQueries({queryKey:['design-releases',base]})]);};
   async function run(job:()=>Promise<void>){
@@ -51,10 +54,16 @@ export default function DesignWorkspace({ base, close, currentXml, openWorkflow 
     await request<Release>(base+'/releases',{method:'POST',data:{name:releaseName.trim(),environment:environment.trim(),items}});
     setItems([]);setReleaseName('');setNotice('Release submitted for review. Nothing has been deployed.');await refresh();
   }
+  async function inspect(item:Item){
+    const exact=await request<Revision>(base+'/artifacts/'+item.artifactId+'/revisions/'+item.revision);
+    if(exact.artifactId!==item.artifactId||exact.revision!==item.revision)throw new Error('Unexpected revision returned.');
+    setPreview(exact);setInspected(previous=>[...new Set([...previous,revisionKey(item)])]);
+  }
   async function decide(decision:'APPROVE'|'REJECT'){
     if(!review)return;
+    if(decision==='APPROVE'&&!allInspected)throw new Error('Inspect every pinned revision before approving.');
     await request<Release>(base+'/releases/'+review.id+'/review',{method:'POST',data:{decision,reason:reason.trim()}});
-    setReview(null);setReason('');setNotice('Review recorded. No engine deployment or runtime promotion has occurred.');await refresh();
+    setReview(null);setReason('');setPreview(null);setInspected([]);setNotice('Review recorded. No engine deployment or runtime promotion has occurred.');await refresh();
   }
   return <Dialog fullScreen open onClose={()=>{if(!busy)close();}}>
     <DialogTitle>Flow Studio · Design library and release review</DialogTitle>
@@ -100,12 +109,21 @@ export default function DesignWorkspace({ base, close, currentXml, openWorkflow 
           <Typography>{r.name} · {r.environment} · {r.status}</Typography>
           {r.items.map(i=><Typography variant="caption" key={i.artifactId}>{artifacts.data?.find(a=>a.id===i.artifactId)?.name||i.artifactId} · r{i.revision}</Typography>)}
           {r.reviewReason&&<Typography variant="body2">{r.reviewReason} · {r.reviewedAt}</Typography>}
-          {r.status==='PENDING_REVIEW'&&<Button disabled={busy} onClick={()=>{setReview(r);setReason('');}}>Review</Button>}
+          {r.status==='PENDING_REVIEW'&&<Button disabled={busy} onClick={()=>{setReview(r);setReason('');setPreview(null);setInspected([]);}}>Review</Button>}
         </Stack>)}
         <Stack direction="row"><Button disabled={!releaseOffset||busy} onClick={()=>setReleaseOffset(n=>n-100)}>Previous</Button><Button disabled={releases.data?.length!==100||busy} onClick={()=>setReleaseOffset(n=>n+100)}>Next</Button></Stack>
         {review&&<Stack spacing={1} sx={{border:1,borderColor:'divider',p:2}}><Typography>Review {review.name}</Typography>
+          <Typography variant="body2">Inspect the exact pinned revisions before approving; newer drafts are not part of this release.</Typography>
+          {review.items.map(i=><Stack key={revisionKey(i)} direction="row" alignItems="center" spacing={1}>
+            <Typography variant="caption">{artifacts.data?.find(a=>a.id===i.artifactId)?.name||i.artifactId} · r{i.revision}</Typography>
+            <Button disabled={busy} onClick={()=>void run(()=>inspect(i))}>{inspected.includes(revisionKey(i))?'View again':'Inspect pinned revision'}</Button>
+          </Stack>)}
+          {preview&&<Box sx={{border:1,borderColor:'divider',p:1,borderRadius:1}}>
+            <Typography variant="subtitle2">{preview.artifactId} · r{preview.revision}</Typography>
+            <Box component="pre" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:320,overflow:'auto'}}>{JSON.stringify(JSON.parse(preview.content),null,2)}</Box>
+          </Box>}
           <TextField required label="Reason" value={reason} onChange={e=>setReason(e.target.value)} disabled={busy} slotProps={{htmlInput:{maxLength:500}}}/>
-          <Stack direction="row"><Button disabled={busy||!reason.trim()} onClick={()=>void run(()=>decide('APPROVE'))}>Approve manifest</Button><Button color="error" disabled={busy||!reason.trim()} onClick={()=>void run(()=>decide('REJECT'))}>Reject</Button><Button disabled={busy} onClick={()=>setReview(null)}>Cancel</Button></Stack>
+          <Stack direction="row"><Button disabled={busy||!reason.trim()||!allInspected} onClick={()=>void run(()=>decide('APPROVE'))}>Approve manifest</Button><Button color="error" disabled={busy||!reason.trim()} onClick={()=>void run(()=>decide('REJECT'))}>Reject</Button><Button disabled={busy} onClick={()=>{setReview(null);setPreview(null);setInspected([]);}}>Cancel</Button></Stack>
         </Stack>}
       </Stack>
     </DialogContent>

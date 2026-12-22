@@ -3,6 +3,7 @@ package com.yogish.camunda.flowmanager.designer;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -78,7 +79,7 @@ public class DesignController {
     }
 
     private static void validate(JsonNode content) {
-        if(content==null || !content.isObject() || content.toString().length()>5*1024*1024)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Content must be a JSON object of at most 5 MiB characters");
+        if(content==null || !content.isObject() || content.toString().getBytes(StandardCharsets.UTF_8).length>5*1024*1024)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Content must be a JSON object of at most 5 MiB (UTF-8)");
     }
 }
