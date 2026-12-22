@@ -21,3 +21,5 @@ The first management increment has no runtime writes. The dedicated Manager data
 5. Support migration/rollback and prove feature parity. Only then remove transitional Gateway creation and editing routes/UI.
 
 Flow Deploy is a logical package in Flow Manager for this increment, matching the proposal; no separate service is needed yet. Distributed listener ownership stays deferred. Local review is unauthenticated and is not production authorization.
+
+Security is a deferred non-functional workstream during local product development. See the [platform security backlog](flow-platform-security-backlog.md) for private Gateway exposure, client identity, connection-level authorization and the production security gate.

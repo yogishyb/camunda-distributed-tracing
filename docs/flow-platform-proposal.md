@@ -13,6 +13,8 @@ This document describes a future design. The [current architecture](architecture
 
 Create independent FlowGateway and FlowConfig Gradle modules while preserving StarterService. FlowConfig is retained for future GitHub-backed Spring Boot application properties only; currently every application loads its own local properties. Connection profiles, message definitions and activation state remain in the Gateway PostgreSQL database during the migration. FlowGateway carries forward compatible runtime behavior and the legacy console; internal consolidation is incremental. This supersedes earlier instructions to keep the Gateway implementation inside StarterService. New UI, management and security services are deferred.
 
+**Security workstream:** See the [deferred platform security backlog](flow-platform-security-backlog.md). Flow Gateway remains private; client application authentication and per-connection authorization are mandatory before external exposure, but are parked while local product functionality is completed.
+
 ## The decision
 
 A developer changes a Kafka topic on a draft connection profile. Saving the draft must leave today's consumer, routing and running instances alone. Only a successful deployment should make the revised configuration eligible for activation.
