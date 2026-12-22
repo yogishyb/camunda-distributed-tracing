@@ -9,3 +9,5 @@ rootProject.name = 'camunda-distributed-tracing'
 include 'common-library', 'StarterService', 'DataValidatorWorker', 'DataTransformerWorker', 'MailNotificationWorker'
 
 include 'FlowGateway', 'FlowConfig'
+
+include 'FlowStudio'

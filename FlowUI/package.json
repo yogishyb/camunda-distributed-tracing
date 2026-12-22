@@ -13,7 +13,9 @@
     "@mui/material": "7.3.5",
     "@tanstack/react-query": "5.90.12",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "bpmn-js": "^18.0.0",
+    "zeebe-bpmn-moddle": "^1.0.0"
   },
   "devDependencies": {
     "@types/react": "19.2.7",
