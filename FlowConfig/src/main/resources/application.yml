@@ -1,0 +1,19 @@
+server:
+  address: ${FLOW_CONFIG_BIND_ADDRESS:127.0.0.1}
+  port: ${FLOW_CONFIG_PORT:8888}
+spring:
+  application:
+    name: flow-config
+  cloud:
+    config:
+      server:
+        git:
+          uri: ${FLOW_CONFIG_GIT_URI:https://github.com/yogishyb/camunda-distributed-tracing.git}
+          default-label: ${FLOW_CONFIG_GIT_LABEL:feature/flow-gateway-config}
+          search-paths: config-repository
+          clone-on-start: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

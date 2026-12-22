@@ -1,0 +1,31 @@
+CREATE TABLE kafka_dead_letter (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    profile_id bigint NOT NULL REFERENCES inbound_profile(id),
+    profile_name varchar(100) NOT NULL,
+    cluster_name varchar(100) NOT NULL,
+    consumer_group varchar(200) NOT NULL,
+    topic varchar(249) NOT NULL,
+    partition_number integer NOT NULL,
+    record_offset bigint NOT NULL,
+    record_timestamp bigint NOT NULL,
+    record_key bytea,
+    payload bytea,
+    headers jsonb NOT NULL,
+    workflow varchar(200) NOT NULL,
+    workflow_version integer,
+    failure_code varchar(64) NOT NULL,
+    reason text NOT NULL,
+    technical_detail varchar(128),
+    retryable boolean NOT NULL,
+    outcome_unknown boolean NOT NULL,
+    state varchar(24) NOT NULL CHECK (state IN ('RETRY_PENDING','REJECTED','RECOVERED','DISCARDED')),
+    failure_attempts bigint NOT NULL DEFAULT 1 CHECK (failure_attempts > 0),
+    first_failed_at timestamptz NOT NULL DEFAULT now(),
+    last_failed_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz,
+    process_instance_key bigint,
+    operator_reason varchar(500),
+    UNIQUE (profile_id, cluster_name, consumer_group, topic, partition_number, record_offset)
+);
+CREATE INDEX kafka_dead_letter_profile_history ON kafka_dead_letter(profile_id, id DESC);
+CREATE INDEX kafka_dead_letter_pending ON kafka_dead_letter(profile_id, id DESC) WHERE state = 'RETRY_PENDING';

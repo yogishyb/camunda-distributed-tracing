@@ -21,7 +21,7 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payloadToValidate: MESSAGES_DATA.paymentReceived.payload, dmnLookupParameters: { clientCode: MESSAGES_DATA.paymentReceived.attributes.clientCode, schemaId: MESSAGES_DATA.paymentReceived.attributes.schemaId } }" target="workerConfig"/>
-          <zeebe:output source="=workerOutputData.validation" target="workerOutputData.validation"/>
+          <zeebe:output source="=workerResult.validation" target="workerOutputData.validation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F0</incoming>
@@ -37,7 +37,7 @@
           <zeebe:header key="mappingExpression" value="let raw = .MESSAGES_DATA.paymentReceived.payload let p = if (is-string($raw)) from-json($raw) else $raw {&quot;id&quot;: $p.paymentId, &quot;recipient&quot;: $p.beneficiary.name, &quot;amount&quot;: $p.amount, &quot;currency&quot;: uppercase($p.currency), &quot;notification&quot;: &quot;Payment &quot; + $p.paymentId + &quot; for &quot; + $p.beneficiary.name}"/>
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
-          <zeebe:output source="=workerOutputData.transformation" target="workerOutputData.transformation"/>
+          <zeebe:output source="=workerResult.transformation" target="workerOutputData.transformation"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F1</incoming>
@@ -51,7 +51,7 @@
         </zeebe:taskHeaders>
         <zeebe:ioMapping>
           <zeebe:input source="={ payload: workerOutputData.transformation.transformedPayload.notification }" target="workerConfig"/>
-          <zeebe:output source="=workerOutputData.notification" target="workerOutputData.notification"/>
+          <zeebe:output source="=workerResult.notification" target="workerOutputData.notification"/>
         </zeebe:ioMapping>
       </extensionElements>
       <incoming>F2</incoming>

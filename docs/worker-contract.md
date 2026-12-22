@@ -1,6 +1,6 @@
 # Process variables and worker contract
 
-For the current payment workflow, use the [payment walkthrough](payment-initiation.md). The claim model below illustrates the input side. Its older output mapping still reads `workerOutputData.validation`. Use `workerResult.validation` as the completion source when adapting that model.
+For the current payment workflow, use the [payment walkthrough](payment-initiation.md). The claim model below illustrates the input side. The claim model reads the task-local `workerResult.validation` and maps it to the persistent `workerOutputData.validation`.
 
 Follow one Kafka record through [CLAIM_VALIDATION_WF](../CamundaModeler/BPMN/claim-validation.bpmn). The examples use the same claim throughout. IDs, timestamps and trace values are illustrative.
 

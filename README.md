@@ -8,6 +8,32 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
+## Flow Gateway migration
+
+```mermaid
+flowchart LR
+    Git[GitHub - application YAML] --> Config[Flow Config]
+    Config --> Gateway[Flow Gateway]
+    Kafka --> Gateway
+    HTTP --> Gateway
+    Gateway <-->|Profiles, instance history and Kafka failures| DB[(Gateway PostgreSQL)]
+    Gateway --> Zeebe
+    Zeebe --> Workers[Flow Workers]
+    Starter[StarterService - retained] --> Zeebe
+```
+
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Definitively rejected retryable commands keep their offsets uncommitted; unknown Camunda outcomes transfer durably to PostgreSQL reconciliation before offset acknowledgement, and terminal rejections require a durable failure record. See the [Gateway delivery design](FlowGateway/docs/delivery-and-idempotency.md). The future runtime Gateway console will expose per-connection failure history; Studio design-time views are separate.
+
+| Module | Responsibility |
+|---|---|
+| [Flow Gateway](FlowGateway/README.md) | Runtime HTTP and Kafka intake; temporary profile APIs and legacy console |
+| [Flow Config](FlowConfig/README.md) | Centralized Spring application properties |
+| [StarterService](StarterService/README.md) | Retained legacy application |
+| [Data Validator Worker](DataValidatorWorker/README.md) | Camunda schema validation jobs |
+| [Data Transformer Worker](DataTransformerWorker/README.md) | Camunda transformation jobs |
+| [Mail Notification Worker](MailNotificationWorker/README.md) | Camunda notification jobs |
+| [Common Library](common-library/README.md) | Shared Java library, not a running service |
+
 ## Why this project exists
 
 **The problem.** A payment arrives through Kafka and the starter successfully creates a Camunda process instance. Minutes later, the customer still has no confirmation email. Did validation fail, is a job waiting for a worker, or did the SMTP call time out?
