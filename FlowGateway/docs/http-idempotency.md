@@ -12,7 +12,7 @@ Example (substitute your local profile, key and test payload):
 
 ```bash
 curl -i -H 'Idempotency-Key: demo-payment-001' -H 'Content-Type: application/json' \
-  -d '{"paymentId":"DEMO-1"}' http://localhost:8081/start-service/ingestion/payment-demo
+  -d '{"paymentId":"DEMO-1"}' http://localhost:8081/flow-gateway/ingestion/payment-demo
 ```
 
 The operation ID is a length-delimited SHA-256 hash of the HTTP action, transport-specific profile ID and client key. A separate fingerprint covers payload bytes, serialized attributes, correlation key and TTL if applicable. Reusing the key for a different request is HTTP 409. Attributes are ordered by top-level key; use identical input for retries. The keyed operation uses the stable hash as the BPMN/message ID (including the Camunda message ID for keyed publication). It is not an authentication secret. The workflow selector is snapshotted; LATEST is not a definition key.

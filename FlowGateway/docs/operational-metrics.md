@@ -1,6 +1,6 @@
 # Operational metrics
 
-Spring Boot Actuator exposes `/start-service/actuator/metrics` and the Prometheus registry at `/start-service/actuator/prometheus` in the local configuration. Override the context path if necessary. Do not expose Actuator publicly before authorization/network restrictions are in place.
+Spring Boot Actuator exposes `/flow-gateway/actuator/metrics` and the Prometheus registry at `/flow-gateway/actuator/prometheus` in the local configuration. Override the context path if necessary. Do not expose Actuator publicly before authorization/network restrictions are in place.
 
 | Micrometer name | Type / interpretation |
 |---|---|

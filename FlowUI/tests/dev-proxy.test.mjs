@@ -38,7 +38,7 @@ test('one Vite server keeps the UI local and routes each servlet context to its 
     '/',
     '/flow-gateway',
     '/flow-gateway/',
-    '/start-service/ui/',
+    '/flow-gateway/ui/',
     '/flow-studio/ui/',
     '/flow-studio/ui/index.html?preview=1',
   ]) {
