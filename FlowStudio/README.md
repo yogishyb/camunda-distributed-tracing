@@ -1,11 +1,81 @@
 # Flow Studio
 
-Design-time application hosted by Spring Boot using the shared FlowUI build. Initial scope: BPMN canvas, import/export, element names and Zeebe service-task job type/retries. No deployment, persistence, worker registry, DMN, or full Camunda properties panel yet.
+Design-time BPMN editor hosted by Spring Boot using the shared React FlowUI project. Supports BPMN modeling, XML import/export, element names, Zeebe service-task job types and retries, and a configurable worker catalog.
 
-Install dependencies in FlowUI with npm install, then run ./gradlew :FlowStudio:bootRun -PwithFlowUi from the root. Open http://localhost:8092/flow-studio/ui/. The context path can be overridden via Spring Boot configuration. Gateway remains unchanged. The existing Vite development proxy targets Gateway; use packaged Studio for now.
+## 1. Prerequisites
 
-Verification pending: dependency resolution/lockfile, TypeScript and Gradle builds, browser import/export round trip, Camunda extension preservation and alternate context paths. This is an initial implementation, not a verified Camunda Modeler replacement.
+- JDK 21 (JAVA_HOME configured).
+- Node.js 22.12 or newer and npm.
+- Git and the repository Gradle wrapper.
+- Internet access for initial Maven and npm dependency downloads.
 
-## Worker catalog
+Camunda, Kafka, PostgreSQL, Flow Config and Docker are not required for the initial standalone design-time editor. Deployment and persistence are not implemented.
 
-GET /api/workers (relative to Studio context) returns configured design-time job types, names and descriptions. Override flow.studio.workers through Spring Boot configuration. The editor fetches the catalog and allows refresh and custom job types; imported unknown types remain editable. This is not live Zeebe worker discovery or a persistent registration API. Configuration changes require application restart. Duplicate or blank entries fail startup.
+## 2. Start the application
+
+Run from the repository root:
+
+```bash
+git checkout develop_flowplatform
+git pull origin develop_flowplatform
+cd FlowUI
+npm install
+cd ..
+./gradlew :FlowStudio:bootRun -PwithFlowUi
+```
+
+On Windows use gradlew.bat instead of ./gradlew.
+
+The -PwithFlowUi flag builds the shared frontend and packages it into the Spring Boot static resources. Keep the terminal running while using Studio. Stop with Ctrl+C.
+
+## 3. URLs
+
+| URL | Expected result |
+|---|---|
+| [http://localhost:8092/flow-studio/ui/](http://localhost:8092/flow-studio/ui/) | BPMN editor, toolbar and properties panel |
+| [http://localhost:8092/flow-studio/ui/config](http://localhost:8092/flow-studio/ui/config) | Runtime JSON configuration with application=studio |
+| [http://localhost:8092/flow-studio/api/workers](http://localhost:8092/flow-studio/api/workers) | JSON list of configured worker types |
+
+Use the trailing slash on the UI URL. The bare context root is not the editor endpoint.
+
+## 4. First smoke test
+
+1. Open the UI URL. Expect a BPMN canvas with a start event and properties panel.
+2. Add a service task using the modeling palette or context pad.
+3. Select the service task. Enter a name and select a job type from the catalog: data-validator, data-transformer or mail-notification.
+4. Set retries (default 3) and apply properties.
+5. Export BPMN. Import the exported file and confirm the task properties are retained.
+
+Export does not deploy a workflow or validate it against a live Camunda engine.
+
+## 5. Build and run a standalone JAR
+
+After npm install in FlowUI, run from the repository root:
+
+```bash
+./gradlew :FlowStudio:bootJar -PwithFlowUi
+ls FlowStudio/build/libs/
+```
+
+Run the generated executable JAR with java -jar followed by its actual filename. Open the same UI URL.
+
+## 6. Configuration
+
+Default port 8092 and context path /flow-studio are configured in src/main/resources/application.yml. Spring Boot environment overrides include SERVER_PORT and SERVER_SERVLET_CONTEXT_PATH.
+
+The worker catalog is configured under flow.studio.workers. Each entry has job-type, display-name and description. Changes require a Studio restart but not a frontend rebuild. Duplicate or blank entries fail startup. Custom and imported unknown job types remain editable. This is a design-time catalog, not live Zeebe worker discovery or a persistent registration API.
+
+## 7. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| npm or node not found | Install Node.js and verify node --version and npm --version. |
+| UI returns 404 | Use -PwithFlowUi and the exact /flow-studio/ui/ URL. |
+| Port 8092 already in use | Stop the conflicting process or override SERVER_PORT. |
+| Catalog unavailable | Open /flow-studio/api/workers and inspect Studio logs. |
+| Frontend development proxy opens Gateway | The current Vite proxy targets Gateway; use packaged Studio as documented above. |
+| Build fails | Run npm run build inside FlowUI and inspect TypeScript or dependency errors. |
+
+## 8. Verification and limitations
+
+Run ./gradlew :FlowStudio:test for backend tests. Dependency resolution, lockfile, TypeScript/Gradle builds and browser import/export round-trip verification remain pending. This is an initial implementation, not a verified Camunda Modeler replacement. Workflow persistence, deployment, DMN and the full Camunda properties panel are not implemented.
