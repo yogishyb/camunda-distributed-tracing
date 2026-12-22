@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: flow-studio
+server:
+  port: 8092
+  servlet:
+    context-path: /flow-studio
+
+flow:
+  studio:
+    workers:
+      - job-type: data-validator
+        display-name: Data Validator
+        description: Validate incoming data against configured schemas.
+      - job-type: data-transformer
+        display-name: Data Transformer
+        description: Transform workflow payloads using configured mappings.
+      - job-type: mail-notification
+        display-name: Mail Notification
+        description: Send email notifications.
