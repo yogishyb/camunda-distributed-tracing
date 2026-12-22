@@ -22,17 +22,34 @@ flowchart LR
     Starter[StarterService - retained] --> Zeebe
 ```
 
-[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. New UI, management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Definitively rejected retryable commands keep their offsets uncommitted; unknown Camunda outcomes transfer durably to PostgreSQL reconciliation before offset acknowledgement, and terminal rejections require a durable failure record. See the [Gateway delivery design](FlowGateway/docs/delivery-and-idempotency.md). The future runtime Gateway console will expose per-connection failure history; Studio design-time views are separate.
+[Flow Gateway](FlowGateway/README.md) is the independent runtime intake module. [Flow Config](FlowConfig/README.md) supplies Git-backed application properties only; connection profiles, activation state, instance history and Kafka failure records remain in PostgreSQL. [StarterService](StarterService/README.md) remains available. Existing walkthroughs below still target StarterService. Use separate databases and avoid overlapping active Kafka routes. The shared FlowUI and initial Flow Studio editor are available; management and security services are deferred. Within Gateway, Kafka, HTTP and profile uploads use a typed runtime profile resolver, a common internal message envelope and shared dispatch into the Camunda adapter. Definitively rejected retryable commands keep their offsets uncommitted; unknown Camunda outcomes transfer durably to PostgreSQL reconciliation before offset acknowledgement, and terminal rejections require a durable failure record. See the [Gateway delivery design](FlowGateway/docs/delivery-and-idempotency.md). The new Gateway UI exposes ingestion and failure history; Studio design-time views are separate.
 
 | Module | Responsibility |
 |---|---|
 | [Flow Gateway](FlowGateway/README.md) | Runtime HTTP and Kafka intake; temporary profile APIs and legacy console |
+| [Flow Studio](FlowStudio/README.md) | BPMN design-time editor and worker catalog |
+| [FlowUI](FlowUI/README.md) | Shared context-aware React frontend |
 | [Flow Config](FlowConfig/README.md) | Centralized Spring application properties |
 | [StarterService](StarterService/README.md) | Retained legacy application |
 | [Data Validator Worker](DataValidatorWorker/README.md) | Camunda schema validation jobs |
 | [Data Transformer Worker](DataTransformerWorker/README.md) | Camunda transformation jobs |
 | [Mail Notification Worker](MailNotificationWorker/README.md) | Camunda notification jobs |
 | [Common Library](common-library/README.md) | Shared Java library, not a running service |
+
+## Start Flow Studio
+
+Flow Studio is a standalone design-time application. For its initial editor and worker catalog, no Camunda, Kafka or PostgreSQL instance is required.
+
+From the repository root, with JDK 21 and Node.js 22.12+ installed:
+
+```bash
+cd FlowUI
+npm install
+cd ..
+./gradlew :FlowStudio:bootRun -PwithFlowUi
+```
+
+Open [Flow Studio](http://localhost:8092/flow-studio/ui/) (include the trailing slash). See the [Studio startup guide](FlowStudio/README.md) for API URLs, expected behavior and troubleshooting.
 
 ## Why this project exists
 
