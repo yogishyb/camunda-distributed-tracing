@@ -10,14 +10,47 @@ Independent Spring Boot runtime entry point for Kafka, HTTP and manual profile u
 - **HTTP reliability:** optional durable request keys and lookup-only direct-start reconciliation.
 - **Operational metrics:** Actuator/Micrometer/Prometheus counters, latency and backlog.
 - **Runtime administration:** legacy profile console plus runtime history, recovery-policy and operator-resolution APIs.
-- **Configuration:** FlowConfig supplies Git-backed application properties; business connection profiles remain in PostgreSQL.
+- **Configuration:** Service properties are loaded from local Spring Boot YAML and environment variables; business connection profiles remain in PostgreSQL.
 
 ## Run locally
 
-1. Start infrastructure and [Flow Config](../FlowConfig/README.md).
-2. Create a PostgreSQL database named `flow_gateway`, owned by the configured database user. Flyway manages migrations.
-3. Run `./gradlew :FlowGateway:bootRun`.
-4. Legacy console: http://localhost:8081/start-service/; Swagger: http://localhost:8081/start-service/swagger-ui/index.html.
+Flow Config is not required. Use JDK 21 and run from the repository root:
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d
+```
+
+Once PostgreSQL is healthy, create the Gateway database (first run only):
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml exec profile-db psql -U profiles -d postgres -c "CREATE DATABASE flow_gateway OWNER profiles;"
+```
+
+Flyway manages the schema. Start the backend and legacy console:
+
+```bash
+./gradlew :FlowGateway:bootRun
+```
+
+To run the shared FlowUI operational console, install Node.js 22.12+ and npm, then run instead:
+
+```bash
+cd FlowUI
+npm install
+cd ..
+./gradlew :FlowGateway:bootRun -PwithFlowUi
+```
+
+| URL | Purpose |
+|---|---|
+| http://localhost:8081/start-service/ | Legacy console |
+| http://localhost:8081/start-service/ui/ | Shared FlowUI (requires `-PwithFlowUi`) |
+| http://localhost:8081/start-service/swagger-ui/index.html | Swagger |
+| http://localhost:8081/start-service/actuator/health | Health |
+
+## Local configuration
+
+The default Spring profile is `local`. Edit [application-local.yml](src/main/resources/application-local.yml) or override the existing environment variables (including `FLOW_GATEWAY_PORT`, `FLOW_GATEWAY_CONTEXT_PATH`, `PROFILE_DB_URL`, `PROFILE_DB_USER`, `PROFILE_DB_PASSWORD`, `CAMUNDA_GRPC_ADDRESS`, `CAMUNDA_REST_ADDRESS`, `PROFILE_KAFKA_BOOTSTRAP` and `OTEL_TRACES_ENDPOINT`). Use environment variables or a secret store for real credentials. FlowConfig and `FLOW_CONFIG_URL` are no longer used by Gateway.
 
 The legacy context path is retained for compatibility. Override with `FLOW_GATEWAY_CONTEXT_PATH`. Do not activate overlapping Kafka routes in StarterService and FlowGateway.
 

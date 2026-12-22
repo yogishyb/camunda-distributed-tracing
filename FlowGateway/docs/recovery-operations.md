@@ -2,7 +2,7 @@
 
 ## Configuration ownership
 
-FlowConfig defines application bounds and defaults (GitHub YAML). A connection's recovery policy is business/runtime metadata in PostgreSQL, not in Git configuration. In future, Studio will validate these fields and show exactly how the deduplication hash is derived.
+Gateway's local `application-local.yml` defines application bounds and defaults. A connection's recovery policy is business/runtime metadata in PostgreSQL, not in Git configuration. In future, Studio will validate these fields and show exactly how the deduplication hash is derived.
 
 Default platform properties:
 

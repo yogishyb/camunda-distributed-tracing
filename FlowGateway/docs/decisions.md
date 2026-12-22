@@ -5,7 +5,8 @@ This is the discussion record for the Gateway refactor. It captures decisions, r
 | Decision | Reason | Alternative/trade-off |
 |---|---|---|
 | Independent FlowGateway and FlowConfig; retain StarterService | Incremental replacement without breaking the working baseline | Full rename/migration at once adds risk. No Studio/security work yet. |
-| Config server is application YAML only | User-created connection profiles are business configuration owned by PostgreSQL and ultimately Studio/deployment | Storing Kafka/HTTP connection definitions in Git config confused application properties with design-time business data. |
+| Use local application YAML for now; retain FlowConfig as an optional server | Remove centralized configuration as a startup dependency while retaining the option to reintroduce it | Each service owns its local defaults and environment overrides. |
+| Config server is application YAML only (when reintroduced) | User-created connection profiles are business configuration owned by PostgreSQL and ultimately Studio/deployment | Storing Kafka/HTTP connection definitions in Git config confused application properties with design-time business data. |
 | Common dispatch and typed runtime profiles | Kafka, HTTP and manual input share engine boundary without rewriting deployed BPMN variables | Separate engine logic per adapter duplicates behavior; exact same wire shape for all sources would break existing workflows. |
 | Runtime failures distinct from design-time UI | Operators inspect actual connections, workflow instances and failed records | Design editor should show validation/configuration issues, not production failures. |
 | V4 database DLQ | Missing, invalid and retryable source records must not silently drop | Kafka DLQ alone does not provide per-connection structured history; acknowledge only after durable disposition. |

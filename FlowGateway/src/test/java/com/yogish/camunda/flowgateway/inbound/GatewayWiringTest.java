@@ -9,16 +9,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GatewayWiringTest {
-    @Test void gatewayStartsWithRecoveryBeansAndMigration() throws Exception {
+    @Test void gatewayStartsWithLocalConfigurationAndRecoveryBeans() throws Exception {
         try (var pg=EmbeddedPostgres.builder().setServerConfig("unix_socket_directories","").start();
              var context=new SpringApplicationBuilder(FlowGatewayApplication.class)
-                     .run("--spring.config.location=optional:classpath:/gateway-wiring-test.yml","--spring.application.name=flow-gateway","--spring.cloud.config.enabled=false","--spring.cloud.config.import-check.enabled=false",
-                             "--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),
-                             "--spring.datasource.username=postgres","--spring.datasource.password=",
-                             "--camunda.client.grpc-address=http://127.0.0.1:26500",
-                             "--camunda.client.rest-address=http://127.0.0.1:8088",
-                             "--observability.tracing.otlp-endpoint=http://127.0.0.1:4318/v1/traces",
-                             "--inbound.clusters.local=127.0.0.1:9092")) {
+                     .run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),
+                             "--spring.datasource.username=postgres","--spring.datasource.password=")) {
+            assertEquals("flow-gateway",context.getEnvironment().getProperty("spring.application.name"));
+            assertTrue(context.getEnvironment().matchesProfiles("local"));
+            assertEquals(3,context.getEnvironment().getRequiredProperty("inbound.recovery.workers",Integer.class));
+            assertNotNull(context.getEnvironment().getProperty("camunda.client.grpc-address"));
+            assertNotNull(context.getEnvironment().getProperty("inbound.clusters.local"));
             assertNotNull(context.getBean(IngestionLedger.class));
             assertNotNull(context.getBean(IngestionReconciliation.class));
             assertNotNull(context.getBean(IngestionRecoveryApi.class));

@@ -1,0 +1,47 @@
+server:
+  address: ${FLOW_GATEWAY_BIND_ADDRESS:127.0.0.1}
+  servlet:
+    context-path: ${FLOW_GATEWAY_CONTEXT_PATH:/start-service}
+  port: ${FLOW_GATEWAY_PORT:8081}
+
+camunda:
+  client:
+    grpc-address: ${CAMUNDA_GRPC_ADDRESS:http://localhost:26500}
+    rest-address: ${CAMUNDA_REST_ADDRESS:http://localhost:8088}
+
+observability:
+  tracing:
+    otlp-endpoint: ${OTEL_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+spring:
+  datasource:
+    url: ${PROFILE_DB_URL:jdbc:postgresql://localhost:5433/flow_gateway}
+    username: ${PROFILE_DB_USER:profiles}
+    password: ${PROFILE_DB_PASSWORD:local-profiles}
+  flyway:
+    enabled: true
+
+# Infrastructure aliases only. User-created connection profiles are in PostgreSQL.
+inbound:
+  retry-interval-ms: ${FLOW_GATEWAY_RETRY_INTERVAL_MS:5000}
+  recovery:
+    min-delay-ms: 1000
+    max-delay-ms: 60000
+    default-initial-delay-ms: 5000
+    default-max-delay-ms: 60000
+    default-review-after-ms: 300000
+    max-review-after-ms: 300000
+    dispatch-lease-ms: 120000
+    dispatch-timeout-ms: 30000
+    reconciliation-lease-ms: 30000
+    search-timeout-ms: 3000
+    poll-interval-ms: 1000
+    workers: 3
+  clusters:
+    local: ${PROFILE_KAFKA_BOOTSTRAP:localhost:9092}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

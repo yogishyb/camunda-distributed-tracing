@@ -2,7 +2,7 @@
 
 The automated integration tests use embedded Kafka and PostgreSQL plus a simulated Camunda client. Use a disposable Kafka topic/group, PostgreSQL database and private local Camunda deployment. Prefer a simple direct-start BPMN without external effects before testing the payment workflow.
 
-1. Build with Java 21 (`./gradlew :FlowGateway:bootJar :FlowGateway:test`); ensure Flyway applied V1–V7 exactly once. Start FlowConfig and Gateway. Verify Actuator health, metrics and Prometheus endpoints.
+1. Build with Java 21 (`./gradlew :FlowGateway:bootJar :FlowGateway:test`); ensure Flyway applied V1–V7 exactly once. Start Gateway using its local configuration; leave Flow Config stopped. Verify Actuator health, metrics and Prometheus endpoints.
 2. Deploy a test BPMN with a named inbound message map. Save a Kafka profile with concurrency 2 against a three-partition topic and a distinct group; configure RECORD or stable TOPIC identity (e.g. JSON pointer /eventId) before start. Start directly on one pod. Verify two local consumers and all three partitions assigned through the group. Repeating start on the same pod must not add consumers.
 3. Send a known event. Confirm `flowIngestionId` exists at root in Operate, ledger row ACCEPTED with true instance key, association visible, and Kafka offset committed. Replay same physical offset or send identical event ID across two partitions; in TOPIC mode only one canonical event should be dispatched.
 4. Send same event ID with different payload, then missing ID: inspect SYSTEM_REJECTED and verify offsets commit only after failure evidence.
