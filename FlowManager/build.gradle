@@ -1,0 +1,10 @@
+springBoot { mainClass = 'com.yogish.camunda.flowmanager.FlowManagerApplication' }
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.flywaydb:flyway-core'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
+}

@@ -13,6 +13,13 @@ import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.mockito.Mockito.*;
 
@@ -72,6 +79,42 @@ class AbstractJobHandlerTest {
         verify(commands.newFailCommand(0L).retries(0)
                 .errorMessage("JSON schema validation failed")).send();
         verify(commands, never()).newCompleteCommand(anyLong());
+    }
+
+    @Test
+    void applicationLogsDoNotContainBusinessPayloadOrExceptionMessage() {
+        String secret = "must-not-appear-in-worker-logs";
+        Logger logger = (Logger) LoggerFactory.getLogger(AbstractJobHandler.class);
+        Level previous = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.INFO);
+        try {
+            when(job.getVariablesAsType(JobVariables.class)).thenReturn(new JobVariables(null,
+                    JsonNodeFactory.instance.objectNode().put("payload", secret)));
+            var successful = new AbstractJobHandler<ObjectNode, Map<String, Object>>(client, "validate",
+                    new WorkflowTracing(OpenTelemetry.noop()), ObjectNode.class) {
+                @Override protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
+                    return Map.of("value", secret);
+                }
+            };
+            successful.handle(commands, job);
+            var failure = new AbstractJobHandler<ObjectNode, Map<String, Object>>(client, "validate",
+                    new WorkflowTracing(OpenTelemetry.noop()), ObjectNode.class) {
+                @Override protected Map<String, Object> doWork(ObjectNode input, WorkerContext context) {
+                    throw new IllegalArgumentException(secret);
+                }
+            };
+            failure.handle(commands, job);
+            assertTrue(appender.list.stream().anyMatch(event -> event.getFormattedMessage().contains("Completed job")));
+            assertTrue(appender.list.stream().anyMatch(event -> event.getFormattedMessage().contains("failed (IllegalArgumentException)")));
+            assertFalse(appender.list.stream().anyMatch(event -> event.getFormattedMessage().contains(secret) || event.getThrowableProxy()!=null));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+        }
     }
 
     @Test

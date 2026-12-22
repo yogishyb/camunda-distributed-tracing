@@ -56,7 +56,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     @Override
     public final void handle(JobClient client, ActivatedJob job) {
-        log.info("Received Job");
+        log.info("Received job {} of type {}", job.getKey(), jobType);
         JobVariables variables;
         try {
             variables = job.getVariablesAsType(JobVariables.class);
@@ -88,15 +88,13 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     /** Workers may opt into a different input contract while keeping completion and tracing shared. */
     protected I readInput(ActivatedJob job, JobVariables variables, WorkerContext context) {
-        log.info("readInput variables \n{}",variables );
-
         if (variables == null || variables.workerConfig() == null || !variables.workerConfig().isObject()) {
             throw new NonRetryableJobException("Missing workerConfig mapping");
         }
         try {
             return MAPPER.treeToValue(variables.workerConfig(), inputType);
         } catch (JsonProcessingException invalidInput) {
-            log.error("worker config parse error",invalidInput);
+            log.warn("Invalid worker configuration for job {} of type {}", job.getKey(), jobType);
             throw new NonRetryableJobException("Invalid workerConfig mapping");
         }
     }
@@ -108,29 +106,28 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             String name = WorkerOutputResolver.resolve(headers.get("workerOutputKeyName"), jobType, job.getElementId());
             WorkerContext context = new WorkerContext(job.getTenantId(), job.getProcessInstanceKey(), headers);
             I workerConfig = readInput(job, variables, context);
-            log.info("Worker Context: \n\nYOGISHSTART{}YOGISHEND",context);
-            log.info("Worker Config: \n\nYOGISHSTART{}YOGISHEND",workerConfig);
+
+
 
             O result = doWork(workerConfig, context);
-            log.info("Worker reslut: \n\nYOGISHSTART{}YOGISHEND",result);
+
             output = new WorkerResult<>(Map.of(name, result));
-            log.info("Worker output: \n\nYOGISHSTART{}YOGISHEND",output);
+
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
-            log.warn("Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
+            log.warn("Job {} of type {} rejected ({})", job.getKey(), jobType, failure.getClass().getSimpleName());
             client.newFailCommand(job.getKey())
                     .retries(0)
                     .errorMessage(failure.getMessage())
                     .send().join();
-            log.warn(" Errored Job {} of type {} rejected: {}", job.getKey(), jobType, failure.getMessage());
             span.setAttribute("camunda.job.outcome", "failed");
             return;
         } catch (Exception failure) {
             int retries = Math.max(0, job.getRetries() - 1);
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", retries);
-            log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
+            log.warn("Job {} of type {} failed ({})", job.getKey(), jobType, failure.getClass().getSimpleName());
             Duration backoff = retryBackoff(failure);
             client.newFailCommand(job.getKey())
                     .retries(retries)
@@ -142,6 +139,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         }
         client.newCompleteCommand(job.getKey()).variables(output).send().join();
         span.setAttribute("camunda.job.outcome", "completed");
+        log.info("Completed job {} of type {}", job.getKey(), jobType);
     }
 
     protected Duration retryBackoff(Exception failure) {

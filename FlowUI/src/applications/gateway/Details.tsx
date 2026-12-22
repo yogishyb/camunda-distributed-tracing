@@ -14,6 +14,7 @@ import { ArrowLeft, ChevronRight, ExternalLink, Info, Play } from 'lucide-react'
 import { request } from '../../core/api';
 import { Connection, action, endpoint, pathFor, source, target, useGateway } from './model';
 import { ErrorNotice, PageTitle, Refresh, Status } from './Controls';
+import RecoveryPolicyEditor from './RecoveryPolicyEditor';
 import JobDetails from './JobDetails';
 
 type Entry = {
@@ -39,14 +40,6 @@ type History = {
     startedAt: string;
   }[];
   next?: string;
-};
-type Recovery = {
-  deduplication: string;
-  idSource: string | null;
-  idSelector: string | null;
-  initialDelayMs: number;
-  maxDelayMs: number;
-  reviewAfterMs: number;
 };
 const titles = { instances: 'Instances', ledger: 'Ingestion ledger', failures: 'Failures' };
 type View = keyof typeof titles;
@@ -82,32 +75,6 @@ function Fields({ fields }: { fields: Record<string, string | number | null | un
     </dl>
   );
 }
-function Policy({ path }: { path: string }) {
-  const policy = useQuery({
-    queryKey: ['policy', path],
-    queryFn: () => request<Recovery>(path + '/recovery-policy'),
-  });
-  const p = policy.data;
-  return (
-    <>
-      <ErrorNotice error={policy.error} retry={policy.refetch} />
-      {policy.isPending && <LinearProgress />}
-      {p && (
-        <Fields
-          fields={{
-            Deduplication: p.deduplication,
-            'ID source': p.idSource,
-            'ID selector': p.idSelector,
-            'Initial delay (ms)': p.initialDelayMs,
-            'Maximum delay (ms)': p.maxDelayMs,
-            'Review after (ms)': p.reviewAfterMs,
-          }}
-        />
-      )}
-    </>
-  );
-}
-
 function IngestionDialog({ path, close }: { path: string; close: () => void }) {
   const detail = useQuery({ queryKey: ['ingestion', path], queryFn: () => request<Detail>(path) });
   const entry = detail.data?.ingestion;
@@ -529,7 +496,7 @@ export function ConnectionDetails() {
             }
           />
         ) : view === 'policy' ? (
-          <Policy path={base + endpoint(row)} />
+          <RecoveryPolicyEditor key={endpoint(row)} path={base + endpoint(row)} active={p.active} />
         ) : (
           <ActivityTable key={endpoint(row) + view} view={view as View} row={row} />
         )}

@@ -96,7 +96,7 @@ public class EmailService {
             try {
                 transport.close();
             } catch (MessagingException e) {
-                log.warn("Failed to close SMTP connection", e);
+                log.warn("Failed to close SMTP connection ({})", e.getClass().getSimpleName());
             } finally {
                 transport = null;
             }

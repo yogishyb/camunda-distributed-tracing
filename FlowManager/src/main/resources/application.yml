@@ -1,0 +1,16 @@
+server:
+  address: ${FLOW_MANAGER_BIND_ADDRESS:127.0.0.1}
+  port: ${FLOW_MANAGER_PORT:8093}
+  servlet:
+    context-path: ${FLOW_MANAGER_CONTEXT_PATH:/flow-manager}
+  error:
+    include-message: always
+spring:
+  application:
+    name: flow-manager
+  datasource:
+    url: ${FLOW_MANAGER_DB_URL:jdbc:postgresql://localhost:5433/flow_manager}
+    username: ${FLOW_MANAGER_DB_USER:profiles}
+    password: ${FLOW_MANAGER_DB_PASSWORD:local-profiles}
+  flyway:
+    enabled: true

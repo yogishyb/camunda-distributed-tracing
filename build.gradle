@@ -77,13 +77,14 @@ subprojects {
             api 'io.opentelemetry:opentelemetry-sdk'
             implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
             implementation 'jakarta.annotation:jakarta.annotation-api'
+            testImplementation 'ch.qos.logback:logback-classic'
         }
         return
     }
 
     apply plugin: 'org.springframework.boot'
     dependencies {
-        if (project.name != 'FlowConfig') implementation project(':common-library')
+        if (!(project.name in ['FlowConfig', 'FlowManager'])) implementation project(':common-library')
         implementation 'org.springframework.boot:spring-boot-starter'
     }
 
