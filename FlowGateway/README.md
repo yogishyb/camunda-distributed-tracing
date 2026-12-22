@@ -68,6 +68,7 @@ Restart Gateway and reload the page after changing the URL. Both Vite and the pa
 
 ## Documentation
 
+- [Consolidated Flow Platform product roadmap](../docs/flow-platform-roadmap.md)
 - [UI redesign plan and delivery checklist](../docs/flow-gateway-ui-plan.md)
 - [Module architecture and responsibilities](docs/architecture.md)
 - [Ingestion, deduplication and safe retry](docs/delivery-and-idempotency.md)
