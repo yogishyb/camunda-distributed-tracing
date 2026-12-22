@@ -919,3 +919,71 @@
     align-items: flex-start;
   }
 }
+
+.job-details {
+  color: #14233c;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.job-toolbar, .job-card header, .job-countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.job-toolbar a {
+  color: #245fe5;
+  text-decoration: none;
+  font-weight: 550;
+}
+.job-meta, .job-card dt {
+  color: #596b85;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.job-card {
+  margin: 14px 0 4px;
+  padding: 16px;
+  border: 1px solid #dae2ef;
+  border-radius: 10px;
+}
+.job-card header span {
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: #edf3ff;
+  color: #274c99;
+  font-size: 12px;
+  font-weight: 600;
+}
+.job-card .job-alert, .job-stopped {
+  color: #a02b23;
+  background: #fff0ee;
+}
+.job-card dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+.job-card dd {
+  margin: 3px 0;
+  font-weight: 500;
+}
+.job-countdown, .job-stopped {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.job-countdown {
+  color: #784800;
+  background: #fff7e4;
+  font-variant-numeric: tabular-nums;
+}
+.job-countdown span {
+  flex: 1 1 160px;
+}
+.job-countdown strong {
+  display: block;
+}

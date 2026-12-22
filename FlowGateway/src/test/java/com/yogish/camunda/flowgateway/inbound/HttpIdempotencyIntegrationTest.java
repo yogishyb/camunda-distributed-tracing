@@ -39,7 +39,7 @@ class HttpIdempotencyIntegrationTest {
 
             // Concurrent requests for the same key across instances cannot send twice.
             var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
-            when(dispatcher.start(eq(direct),any(),anyString(), false)).thenAnswer(invocation->{
+            when(dispatcher.start(eq(direct),any(),anyString(), eq(false))).thenAnswer(invocation->{
                 entered.countDown();
                 assertTrue(release.await(5,TimeUnit.SECONDS));
                 return new StartResult(123,"flow",2);
@@ -54,17 +54,17 @@ class HttpIdempotencyIntegrationTest {
             }
             assertEquals(123,service.start(direct,InboundEnvelope.http(null,"{\"value\":1}",Map.of()),"key").instanceKey());
             assertEquals(409,assertThrows(ResponseStatusException.class,()->service.start(direct,InboundEnvelope.http(null,"different",Map.of()),"key")).getStatusCode().value());
-            verify(dispatcher,times(1)).start(eq(direct),any(),anyString(), false);
+            verify(dispatcher,times(1)).start(eq(direct),any(),anyString(), eq(false));
 
             // Camunda accepts but acknowledgement disappears; lookup is the only recovery command.
             String unknownId=IngestionIdentity.hash("HTTP_DIRECT","1","unknown");
-            when(dispatcher.start(eq(direct),any(),eq(unknownId), false)).thenThrow(new GatewayException(FailureCode.CAMUNDA_TIMEOUT));
+            when(dispatcher.start(eq(direct),any(),eq(unknownId), eq(false))).thenThrow(new GatewayException(FailureCode.CAMUNDA_TIMEOUT));
             assertThrows(GatewayException.class,()->service.start(direct,envelope,"unknown"));
             db.update("update http_ingestion_operation set next_check_at=now() where operation_id=?",unknownId);
             when(lookup.find(unknownId,"flow",2)).thenReturn(new CamundaIngestionLookup.Result(CamundaIngestionLookup.Kind.FOUND,456L,null,2));
             service.reconcile();
             assertEquals(456,service.start(direct,envelope,"unknown").instanceKey());
-            verify(dispatcher,times(1)).start(eq(direct),any(),eq(unknownId), false);
+            verify(dispatcher,times(1)).start(eq(direct),any(),eq(unknownId), eq(false));
             assertEquals(2L,db.queryForObject("select count(*) from connection_profile_instance where profile_type='HTTP'",Long.class));
 
             // A publish acknowledgement cannot be inferred from indexed instances.

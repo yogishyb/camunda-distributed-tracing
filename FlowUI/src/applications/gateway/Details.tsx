@@ -14,6 +14,7 @@ import { ArrowLeft, ChevronRight, ExternalLink, Info, Play } from 'lucide-react'
 import { request } from '../../core/api';
 import { Connection, action, endpoint, pathFor, source, target, useGateway } from './model';
 import { ErrorNotice, PageTitle, Refresh, Status } from './Controls';
+import JobDetails from './JobDetails';
 
 type Entry = {
   id: string;
@@ -228,6 +229,7 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
   const [filterStatus, setFilterStatus] = useState('');
   const [search, setSearch] = useState('');
   const [entry, inspect] = useState('');
+  const [instance, setInstance] = useState('');
   const history = view === 'instances';
   const path = base + endpoint(row);
   const ledger = path + '/ingestions';
@@ -296,6 +298,7 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
                     <th>Version</th>
                     <th>Started</th>
                     <th>State</th>
+                    <th>Jobs</th>
                     <th>Links</th>
                   </tr>
                 </thead>
@@ -308,6 +311,11 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
                       <td>{date(item.startedAt)}</td>
                       <td>
                         <Status value={item.incident ? 'INCIDENT' : item.state} />
+                      </td>
+                      <td>
+                        <button className="text-button" onClick={() => setInstance(item.key)}>
+                          Job details
+                        </button>
                       </td>
                       <td><a href={jaegerUrl(row.profile.name, item, row.type === 'http' && row.profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'flow-gateway')} target="_blank" rel="noopener noreferrer">Jaeger <ExternalLink size={13} /></a></td>
                     </tr>
@@ -367,6 +375,14 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
           Check uncertain outcomes in Camunda before taking action. A missing result does not establish
           that a workflow failed to start.
         </p>
+      )}
+      {history && instance && (
+        <JobDetails
+          path={path + '/instances/' + encodeURIComponent(instance) + '/jobs'}
+          instance={instance}
+          operate={operateUrl(instance)}
+          close={() => setInstance('')}
+        />
       )}
       {entry && (
         <IngestionDialog path={ledger + '/' + encodeURIComponent(entry)} close={() => inspect('')} />

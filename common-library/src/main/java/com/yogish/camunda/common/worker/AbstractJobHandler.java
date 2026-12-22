@@ -131,10 +131,11 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", retries);
             log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
+            Duration backoff = retryBackoff(failure);
             client.newFailCommand(job.getKey())
                     .retries(retries)
-                    .retryBackoff(retryBackoff(failure))
-                    .errorMessage(jobType + " failed: " + failure.getClass().getSimpleName())
+                    .retryBackoff(backoff)
+                    .errorMessage(WorkerRetry.describe(jobType, failure, backoff, retries))
                     .send().join();
             span.setAttribute("camunda.job.outcome", "failed");
             return;
