@@ -1,36 +1,232 @@
-import {useState} from 'react';
-import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
-import {Alert,AppBar,Box,Button,Chip,Container,Dialog,DialogTitle,DialogContent,FormControl,InputLabel,MenuItem,Select,Stack,Tab,Tabs,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Paper,Toolbar,Typography,CircularProgress} from '@mui/material';
-import ProfileForms from './ProfileForms';
-import {Config,request} from '../../core/api';
-type Profile={id:number;name:string;topic?:string;groupId?:string;workflow?:string;workflowVersion?:number;active:boolean;concurrency?:number};
-type Row={profile:Profile;status:string};
-type Entry={id:string;status:string;instanceKey?:string;failureCode?:string;failureReason?:string;createdAt:string;reconciliationAttempts:number;nextCheckAt?:string};
-type Page={records:Entry[];next?:string};
-type Detail={ingestion:Entry;receipts:{topic:string;partition:number;offset:string}[]};
-export default function Gateway({config}:{config:Config}){
- const base=config.apiBasePath+'/inbound/';
- const client=useQueryClient();
- const [tab,setTab]=useState(0),[profile,setProfile]=useState(''),[cursor,setCursor]=useState<string|undefined>(),[detail,setDetail]=useState('');
- const kafka=useQuery({queryKey:['kafka'],queryFn:()=>request<Row[]>(base+'profiles')});
- const http=useQuery({queryKey:['http'],queryFn:()=>request<Profile[]>(base+'http')});
- const ledgerPath=base+'profiles/'+encodeURIComponent(profile)+'/ingestions';
- const ledger=useQuery({queryKey:['ledger',profile,tab,cursor],enabled:tab>=2&&!!profile,queryFn:()=>request<Page>(ledgerPath+'?limit=25&failuresOnly='+(tab===3)+(cursor?'&before='+encodeURIComponent(cursor):''))});
- const record=useQuery({queryKey:['detail',profile,detail],enabled:!!detail&&!!profile,queryFn:()=>request<Detail>(ledgerPath+'/'+encodeURIComponent(detail))});
- const toggle=useMutation({mutationFn:({row,transport}:{row:Row;transport:string})=>request<void>(base+transport+'/'+row.profile.id+'/active',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(transport==='profiles'?['Stopped','Inactive'].includes(row.status):!row.profile.active)}),onSuccess:()=>{void client.invalidateQueries({queryKey:['kafka']});void client.invalidateQueries({queryKey:['http']});}});
- const rows=tab===0?kafka.data:http.data?.map(profile=>({profile,status:profile.active?'Active':'Inactive'}));
- const query=tab===0?kafka:tab===1?http:ledger;
- return <><AppBar position="static"><Toolbar><Typography variant="h6" sx={{flexGrow:1}}>Flow Gateway</Typography><Button color="inherit" href={config.contextPath+'/'}>Legacy console</Button></Toolbar></AppBar><Container maxWidth="xl" sx={{py:3}}><Stack spacing={2}>
- <Typography variant="h4">Runtime operations</Typography><Alert severity="info">Kafka listener status and start/stop apply to the receiving pod only. Unknown outcomes are lookup-only; never resend based on missing indexed evidence.</Alert>
- <Tabs value={tab} onChange={(_,v:number)=>{setTab(v);setCursor(undefined);setDetail('');}}><Tab label="Kafka profiles"/><Tab label="HTTP profiles"/><Tab label="Ingestion ledger"/><Tab label="Failures"/></Tabs>
- {tab>=2&&<FormControl fullWidth><InputLabel id="profile-label">Kafka profile</InputLabel><Select labelId="profile-label" label="Kafka profile" value={profile} onChange={e=>{setProfile(e.target.value);setCursor(undefined);setDetail('');}}>{kafka.data?.map(r=><MenuItem key={r.profile.id} value={String(r.profile.id)}>{r.profile.name}</MenuItem>)}</Select></FormControl>}
- {kafka.error&&tab>=2&&<Alert severity="error">{kafka.error.message}</Alert>}
- {query.isFetching&&<CircularProgress size={24}/>}
- {query.error&&<Alert severity="error">{query.error.message}</Alert>}
- {toggle.error&&<Alert severity="error">{toggle.error.message}</Alert>}
- <ProfileForms base={base} transport={tab===1?'http':'profiles'} showProfile={tab<2}/>
- <Box><Button onClick={()=>void query.refetch()} disabled={tab>=2&&!profile}>Refresh</Button></Box>
- {tab<2?<TableContainer component={Paper}><Table><TableHead><TableRow>{['Profile','Source','Workflow','Status','Action'].map(x=><TableCell key={x}>{x}</TableCell>)}</TableRow></TableHead><TableBody>{rows?.map(row=><TableRow key={row.profile.id}><TableCell>{row.profile.name}</TableCell><TableCell>{row.profile.topic||'HTTP'} {row.profile.groupId}</TableCell><TableCell>{row.profile.workflow} {row.profile.workflowVersion??'Latest'}</TableCell><TableCell><Chip label={row.status}/></TableCell><TableCell><Button disabled={toggle.isPending} onClick={()=>toggle.mutate({row,transport:tab===0?'profiles':'http'})}>{tab===0?(['Stopped','Inactive'].includes(row.status)?'Start on this pod':'Stop on this pod'):(row.profile.active?'Deactivate':'Activate')}</Button>{tab===0&&<Button onClick={()=>{setProfile(String(row.profile.id));setCursor(undefined);setTab(2);}}>Ledger</Button>}</TableCell></TableRow>)}</TableBody></Table></TableContainer>:profile?<><TableContainer component={Paper}><Table><TableHead><TableRow>{['Ingestion ID','Status','Instance key','Failure','Lookup attempts','Created'].map(x=><TableCell key={x}>{x}</TableCell>)}</TableRow></TableHead><TableBody>{ledger.data?.records.map(e=><TableRow key={e.id}><TableCell><Button onClick={()=>setDetail(e.id)}>{e.id.slice(0,16)}…</Button></TableCell><TableCell>{e.status}</TableCell><TableCell>{e.instanceKey||'—'}</TableCell><TableCell>{e.failureCode||'—'}</TableCell><TableCell>{e.reconciliationAttempts}</TableCell><TableCell>{e.createdAt}</TableCell></TableRow>)}</TableBody></Table></TableContainer>{ledger.data?.records.length===0&&<Typography>No records found.</Typography>}<Stack direction="row"><Button disabled={!cursor} onClick={()=>setCursor(undefined)}>Newest</Button><Button disabled={!ledger.data?.next} onClick={()=>setCursor(ledger.data?.next)}>Older</Button></Stack></>:<Typography>Select a Kafka profile to inspect its ledger.</Typography>}
- <Dialog open={!!detail} onClose={()=>setDetail('')} fullWidth maxWidth="md"><DialogTitle>Ingestion details</DialogTitle><DialogContent>{record.isFetching&&<CircularProgress/>}{record.error&&<Alert severity="error">{record.error.message}</Alert>}{record.data&&<Box component="pre" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(record.data,null,2)}</Box>}<Button onClick={()=>setDetail('')}>Close</Button></DialogContent></Dialog>
- </Stack></Container></>;
+import { useEffect, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Alert, createTheme, Snackbar, ThemeProvider } from '@mui/material';
+import {
+  Activity,
+  ArrowUpRight,
+  Boxes,
+  Braces,
+  Layers3,
+  ListFilter,
+  Monitor,
+  TriangleAlert,
+  Workflow,
+} from 'lucide-react';
+import {
+  HashRouter,
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { Config, request } from '../../core/api';
+import { Connection, FormKind, GatewayContext, endpoint, running, useProfiles } from './model';
+import { Dropdown, ErrorNotice } from './Controls';
+import Connections from './Connections';
+import { ActivityPage, ConnectionDetails } from './Details';
+import ProfileForms, { Messages } from './ProfileForms';
+import '@fontsource-variable/inter';
+import './gateway.css';
+
+const theme = createTheme({
+  palette: { primary: { main: '#245fe5' } },
+  shape: { borderRadius: 9 },
+  typography: {
+    fontFamily: '"Inter Variable", sans-serif',
+    fontSize: 14,
+    button: { textTransform: 'none', fontWeight: 600 },
+  },
+  components: {
+    MuiButton: { defaultProps: { disableElevation: true } },
+    MuiTextField: { defaultProps: { size: 'small', fullWidth: true } },
+    MuiMenuItem: { styleOverrides: { root: { fontSize: 14, gap: 10, minHeight: 38 } } },
+    MuiMenu: {
+      styleOverrides: {
+        paper: { marginTop: 5, border: '1px solid #dae2ef', boxShadow: '0 8px 26px #17365d1c' },
+      },
+    },
+    MuiDialogTitle: { styleOverrides: { root: { fontWeight: 650, letterSpacing: '-.03em' } } },
+  },
+});
+function Header({ config, status }: { config: Config; status: string }) {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  return (
+    <header className="mast">
+      <div className="top">
+        <div className="wrap flex">
+          <Link className="brand" to="/connections">
+            <span className="mark">
+              <Workflow size={23} strokeWidth={2.4} />
+            </span>
+            Flow Gateway
+          </Link>
+          <div className="system">
+            <span className={'connection-state ' + status.toLowerCase()}>
+              <i />
+              {status}
+            </span>
+            {local && (
+              <span className="env">
+                <Monitor size={13} />
+                Local
+              </span>
+            )}
+            <a
+              href={config.contextPath + '/'}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open legacy console"
+            >
+              <span>Legacy console</span>
+              <ArrowUpRight size={16} />
+            </a>
+          </div>
+        </div>
+      </div>
+      <nav className="wrap" aria-label="Gateway">
+        <NavLink to="/connections">
+          <Boxes />
+          Connections
+        </NavLink>
+        <NavLink to="/messages">
+          <Braces />
+          Messages
+        </NavLink>
+        <NavLink to="/instances">
+          <Layers3 />
+          Instances
+        </NavLink>
+        <Dropdown
+          className={pathname.startsWith('/monitoring') ? 'active' : ''}
+          items={[
+            {
+              title: 'Ingestion ledger',
+              icon: <ListFilter size={17} />,
+              run: () => navigate('/monitoring/ledger'),
+            },
+            {
+              title: 'Failures',
+              icon: <TriangleAlert size={17} />,
+              run: () => navigate('/monitoring/failures'),
+            },
+          ]}
+        >
+          <Activity />
+          Monitoring
+        </Dropdown>
+      </nav>
+    </header>
+  );
+}
+
+function Workspace({ config }: { config: Config }) {
+  const base = config.apiBasePath + '/inbound/';
+  const profiles = useProfiles(base);
+  const { kafka, http, loading, refresh } = profiles;
+  const [form, setForm] = useState<FormKind | null>(null);
+  const [notice, setNotice] = useState<{ error?: boolean; text: string } | null>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = 'Flow Gateway';
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  const toggle = useMutation({
+    mutationFn: (row: Connection) =>
+      request<void>(base + endpoint(row) + '/active', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        data: !running(row),
+      }),
+    onSuccess: (_, row) =>
+      setNotice({
+        text:
+          row.profile.name +
+          ' · ' +
+          (row.type === 'http'
+            ? running(row)
+              ? 'Deactivated'
+              : 'Activated'
+            : running(row)
+              ? 'Stopped on this pod'
+              : 'Started on this pod'),
+      }),
+    onError: (error) => setNotice({ text: error.message, error: true }),
+    onSettled: async () => {
+      await refresh();
+    },
+  });
+  const status = loading
+    ? 'Connecting'
+    : kafka.isError && http.isError
+      ? 'Offline'
+      : kafka.isError || http.isError
+        ? 'Degraded'
+        : 'Connected';
+  return (
+    <GatewayContext.Provider
+      value={{
+        ...profiles,
+        base,
+        contextPath: config.contextPath,
+        openForm: setForm,
+        toggle: toggle.mutate,
+        pending: toggle.isPending,
+      }}
+    >
+      <div className="gw">
+        <Header config={config} status={status} />
+        <main className="wrap">
+          <ErrorNotice title="Kafka" error={kafka.error} retry={kafka.refetch} />
+          <ErrorNotice title="HTTP" error={http.error} retry={http.refetch} />
+          <Routes>
+            <Route path="/connections" element={<Connections />} />
+            <Route path="/connections/:type/:id/:view?" element={<ConnectionDetails />} />
+            <Route path="/messages" element={<Messages />} />
+            <Route path="/instances" element={<ActivityPage view="instances" />} />
+            <Route path="/monitoring/ledger" element={<ActivityPage view="ledger" />} />
+            <Route path="/monitoring/failures" element={<ActivityPage view="failures" />} />
+            <Route path="*" element={<Navigate to="/connections" replace />} />
+          </Routes>
+        </main>
+      </div>
+      {form && (
+        <ProfileForms
+          kind={form}
+          close={() => setForm(null)}
+          saved={(text) => {
+            setForm(null);
+            setNotice({ text });
+          }}
+        />
+      )}
+      <Snackbar
+        open={!!notice}
+        key={notice?.text}
+        autoHideDuration={notice?.error ? null : 3800}
+        onClose={() => setNotice(null)}
+      >
+        <Alert
+          variant="filled"
+          severity={notice?.error ? 'error' : 'success'}
+          onClose={() => setNotice(null)}
+        >
+          {notice?.text}
+        </Alert>
+      </Snackbar>
+    </GatewayContext.Provider>
+  );
+}
+export default function Gateway({ config }: { config: Config }) {
+  return (
+    <ThemeProvider theme={theme}>
+      <HashRouter>
+        <Workspace config={config} />
+      </HashRouter>
+    </ThemeProvider>
+  );
 }

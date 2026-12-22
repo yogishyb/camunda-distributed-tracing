@@ -35,7 +35,13 @@ flowchart LR
 | [Mail Notification Worker](MailNotificationWorker/README.md) | Camunda notification jobs |
 | [Common Library](common-library/README.md) | Shared Java library, not a running service |
 
+## Start the React development server
+
+Run `npm ci` and `npm run dev` in `FlowUI`. Open the [workspace launcher](http://localhost:5173/) to use Gateway or Studio. See [independent frontend development](FlowUI/README.md#run-react-independently) for backend commands and proxy configuration.
+
 ## Start Flow Gateway
+
+The [Flow Gateway UI redesign plan](docs/flow-gateway-ui-plan.md) covers the horizontal top menu, Connections screen and phased rollout.
 
 Start local infrastructure, wait for PostgreSQL to become healthy, and run `./gradlew :FlowGateway:bootRun`. Fresh PostgreSQL volumes initialize both `profiles` and `flow_gateway`. Flow Config is optional. See the [Gateway startup guide](FlowGateway/README.md#run-locally) for existing volumes, the shared UI build and endpoints.
 

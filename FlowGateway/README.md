@@ -14,6 +14,8 @@ Independent Spring Boot runtime entry point for Kafka, HTTP and manual profile u
 
 ## Run locally
 
+For live frontend editing, follow the [standalone Vite instructions](../FlowUI/README.md#run-react-independently). The steps below also cover running the UI directly from Spring Boot.
+
 Flow Config is not required. Use JDK 21 and run from the repository root:
 
 ```bash
@@ -60,6 +62,7 @@ The legacy context path is retained for compatibility. Override with `FLOW_GATEW
 
 ## Documentation
 
+- [UI redesign plan and delivery checklist](../docs/flow-gateway-ui-plan.md)
 - [Module architecture and responsibilities](docs/architecture.md)
 - [Ingestion, deduplication and safe retry](docs/delivery-and-idempotency.md)
 - [Reconciliation and status lifecycle](docs/reconciliation.md)

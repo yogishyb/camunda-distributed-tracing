@@ -1,17 +1,50 @@
 # Flow UI
 
-Single React/TypeScript/Vite application with MUI and TanStack Query. Gateway is the first lazy-loaded application; other applications will be registered when implemented. Each host provides /ui/config using its actual servlet context path. Relative Vite assets allow the same build to be mounted under different contexts.
+Gateway and Studio share one React, TypeScript and Vite project. The URL selects the workspace. Axios handles HTTP requests and TanStack Query manages cached data.
 
-## Local build
+## Run React independently
 
-Requires Node 22.12+ and npm. Run `npm ci` in FlowUI. Gradle automatically builds and packages the UI for Gateway and Studio when the local Vite package is installed. This includes Gradle builds triggered by IntelliJ's Spring Boot launcher. Without Vite, ordinary Gradle builds stay Java-only. Use `-PwithFlowUi` to require the frontend or `-PwithFlowUi=false` to skip it on ordinary builds.
+Use Node.js 22.12+ and npm. From the repository root, run the following commands. Install dependencies on first checkout and whenever the lockfile changes.
 
-From the repository root run `./gradlew :FlowGateway:bootRun` and open [Gateway](http://localhost:8081/start-service/ui/) with the trailing slash. The existing root console remains available. For development run `npm run dev` in FlowUI. The proxy assumes Gateway at localhost:8080/flow-gateway and may need adjustment for local configuration.
+```bash
+cd FlowUI
+npm ci
+npm run dev
+```
 
-## Initial scope
+Open the [local launcher](http://localhost:5173/). You can use both workspaces in separate tabs. Vite serves the React app and updates it as you edit. No Spring Boot rebuild is needed for frontend changes.
 
-Kafka and HTTP profile listing and activation, Kafka ingestion/failure ledger with cursor pagination and record/receipt details. Existing API contracts are unchanged. Legacy console remains the path for profile creation, message definitions, uploads and workflow instance history. Manual resolution and recovery policy editing are intentionally not exposed yet. No raw source bytes are exposed by the ledger API. Kafka status is local to the receiving pod. Authentication remains a future backend requirement.
+| Workspace | Vite URL | Backend target |
+| --- | --- | --- |
+| Gateway | [Connections](http://localhost:5173/start-service/ui/) | `http://127.0.0.1:8081` |
+| Studio | [BPMN editor](http://localhost:5173/flow-studio/ui/) | `http://127.0.0.1:8092` |
 
-## Verification pending
+Start only the backend you need in a separate terminal at the repository root. Each command stays running.
 
-Generate and commit npm lockfile, run TypeScript/Vite build, Gradle tests and packaged UI smoke tests under at least two context paths. Test local listener actions, pagination, failure details and HTTP errors against a live Gateway. Do not treat this initial branch as production-ready.
+```bash
+./gradlew :FlowGateway:bootRun -PwithFlowUi=false
+```
+
+```bash
+./gradlew :FlowStudio:bootRun -PwithFlowUi=false
+```
+
+Gateway needs [PostgreSQL](../FlowGateway/README.md#run-locally). Studio's editor can run without the Studio backend, but the worker catalog needs it. The launcher and frontend can start without either server.
+
+Vite keeps the servlet context when forwarding requests. For example, [Gateway profiles](http://localhost:5173/start-service/api/inbound/profiles) go to Gateway and [Studio workers](http://localhost:5173/flow-studio/api/workers) go to Studio. Use these links to check connectivity. The [development context map](src/core/devApps.ts) defines the paths and defaults. To change a backend origin, set `FLOW_GATEWAY_TARGET` or `FLOW_STUDIO_TARGET` before starting Vite. For example, run `FLOW_GATEWAY_TARGET=http://127.0.0.1:8181 npm run dev` to use port 8181. Keep context paths out of the target URLs.
+
+## Spring Boot packaging
+
+Gradle automatically builds and packages the UI for Gateway and Studio when the local Vite package is installed. This includes Gradle builds triggered by IntelliJ. Without Vite, ordinary Gradle builds stay Java-only. Use `-PwithFlowUi` to require the frontend or `-PwithFlowUi=false` to skip it on ordinary builds.
+
+The packaged app reads its configuration from the host's relative `./config` endpoint. Open [Gateway](http://localhost:8081/start-service/ui/) or [Studio](http://localhost:8092/flow-studio/ui/) with the trailing slash. Hash routes preserve filters and detail links across reloads.
+
+## Gateway features
+
+The [redesign plan](../docs/flow-gateway-ui-plan.md) describes the rollout. Connections combines Kafka and HTTP with search, filters, pagination and per-connection details. Kafka listener status and actions apply to the receiving pod. Messages supports creating definitions and inspecting JSON samples. Instances shows per-connection workflow history. Monitoring shows the Kafka ingestion ledger, failures and receipts.
+
+The legacy console remains available for uploads. Recovery policies are read-only here. Manual resolution and policy editing are planned. Use the console only in trusted environments.
+
+## Verification
+
+Run `npm test` for the proxy regression test using temporary local backends. Run `npm run build` for type checking and the production bundle. For a browser smoke test, open both workspaces, reload a connection detail link and confirm that Studio renders the BPMN canvas and retrieves the worker catalog.

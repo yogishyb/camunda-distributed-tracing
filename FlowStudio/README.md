@@ -75,9 +75,9 @@ The worker catalog is configured under flow.studio.workers. Each entry has job-t
 | UI returns 404 | Install the FlowUI dependencies, rebuild with Gradle and open /flow-studio/ui/ with the trailing slash. |
 | Port 8092 already in use | Stop the conflicting process or override SERVER_PORT. |
 | Catalog unavailable | Open /flow-studio/api/workers and inspect Studio logs. |
-| Frontend development proxy opens Gateway | The current Vite proxy targets Gateway; use packaged Studio as documented above. |
+| Frontend development proxy opens Gateway | Use the [Studio development URL](http://localhost:5173/flow-studio/ui/) and check the [proxy configuration](../FlowUI/README.md#run-react-independently). |
 | Build fails | Run npm run build inside FlowUI and inspect TypeScript or dependency errors. |
 
 ## 8. Verification and limitations
 
-Run ./gradlew :FlowStudio:test for backend tests. Dependency resolution, lockfile, TypeScript/Gradle builds and browser import/export round-trip verification remain pending. This is an initial implementation, not a verified Camunda Modeler replacement. Workflow persistence, deployment, DMN and the full Camunda properties panel are not implemented.
+Run ./gradlew :FlowStudio:test for backend tests. Use the smoke test above to verify the browser import/export round trip. This is an initial implementation, not a verified Camunda Modeler replacement. Workflow persistence, deployment, DMN and the full Camunda properties panel are not implemented.

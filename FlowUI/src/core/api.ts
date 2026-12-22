@@ -1,12 +1,35 @@
-export type Config={application:string; contextPath:string; apiBasePath:string};
-export async function request<T>(path:string, init?:RequestInit):Promise<T>{
- const response=await fetch(path,{...init,headers:{Accept:'application/json',...init?.headers}});
- if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'Request failed: '+response.status);}
- const body=await response.text();
- return (body.trim()?JSON.parse(body):undefined) as T;
+import axios, { type AxiosRequestConfig } from 'axios';
+export type Config = { application: string; contextPath: string; apiBasePath: string };
+
+const http = axios.create({ headers: { Accept: 'application/json' } });
+
+export async function request<T>(url: string, options: AxiosRequestConfig = {}): Promise<T> {
+  try {
+    const { data, status, headers } = await http.request<T>({ ...options, url });
+    if (status === 204 || data === '') return undefined as T;
+    if (!String(headers['content-type']).includes('json'))
+      throw new Error('Expected a JSON response. Check the application context and proxy.');
+    return data;
+  } catch (error) {
+    if (!axios.isAxiosError(error)) throw error;
+    const response = error.response;
+    if (typeof response?.data?.message === 'string') throw new Error(response.data.message);
+    if (!response || [502, 503, 504].includes(response.status) || !response.data)
+      throw new Error('Backend unavailable. Check that the service is running.');
+    throw new Error('Request failed (HTTP ' + response.status + ').');
+  }
 }
-export async function loadConfig():Promise<Config>{
- const config=await request<Config>(import.meta.env.DEV?'/ui/config':'./config');
- if(import.meta.env.DEV)return {...config,apiBasePath:'/api',contextPath:'/flow-gateway'};
- return config;
+
+export async function loadConfig(): Promise<Config | null> {
+  if (import.meta.env.DEV) {
+    const { devApps } = await import('./devApps');
+    const app = devApps.find(({ contextPath }) => location.pathname.startsWith(contextPath + '/ui'));
+    if (!app) return null;
+    return {
+      application: app.application,
+      contextPath: app.contextPath,
+      apiBasePath: app.contextPath + '/api',
+    };
+  }
+  return request<Config>('./config');
 }
