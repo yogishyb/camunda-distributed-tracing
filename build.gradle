@@ -142,7 +142,9 @@ project(':DataTransformerWorker') {
 }
 
 // Gateway and Studio package the same Vite output. Only one task should write it.
-tasks.register('buildFlowUi', Exec) {
+def flowUiBuild = tasks.register('buildFlowUi', Exec) {
+    group = 'build'
+    description = 'Build the shared FlowUI frontend.'
     workingDir file('FlowUI')
     inputs.dir('FlowUI/src')
     inputs.files('FlowUI/package.json', 'FlowUI/package-lock.json', 'FlowUI/vite.config.ts',
@@ -156,6 +158,37 @@ tasks.register('buildFlowUi', Exec) {
         commandLine '/usr/bin/env', 'npm', 'run', 'build'
     } else {
         commandLine 'npm', 'run', 'build'
+    }
+}
+
+// Supply the UI as a separate classpath directory for a one-click IDE run.
+def flowUiResources = tasks.register('prepareFlowUiResources', Sync) {
+    into layout.buildDirectory.dir('generated/flowUi')
+    from(flowUiBuild) { into 'static/ui' }
+}
+
+configure([project(':FlowGateway'), project(':FlowStudio')]) {
+    tasks.register('buildFlowUi') {
+        group = 'build'
+        description = 'Build the shared FlowUI frontend.'
+        dependsOn flowUiBuild
+    }
+
+    def withUi = providers.gradleProperty('withFlowUi').isPresent()
+    if (withUi) {
+        tasks.named('processResources') {
+            from(flowUiBuild) { into 'static/ui' }
+        }
+    }
+
+    tasks.register('bootRunWithFlowUi', org.springframework.boot.gradle.tasks.run.BootRun) {
+        group = 'application'
+        description = "Run ${project.name} with the shared FlowUI frontend."
+        mainClass.set(springBoot.mainClass)
+        classpath = sourceSets.main.runtimeClasspath
+        if (!withUi) {
+            classpath(flowUiResources)
+        }
     }
 }
 

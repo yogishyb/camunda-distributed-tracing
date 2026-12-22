@@ -41,6 +41,8 @@ cd ..
 ./gradlew :FlowGateway:bootRun -PwithFlowUi
 ```
 
+In IntelliJ IDEA, reload the Gradle project after installing the frontend dependencies. In the Gradle tool window, double-click **FlowGateway → Tasks → application → bootRunWithFlowUi**. This task builds the UI and starts Gateway without any extra arguments. The equivalent terminal command is `./gradlew :FlowGateway:bootRunWithFlowUi`.
+
 | URL | Purpose |
 |---|---|
 | http://localhost:8081/start-service/ | Legacy console |

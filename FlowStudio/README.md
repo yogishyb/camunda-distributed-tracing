@@ -26,6 +26,8 @@ cd ..
 
 On Windows use gradlew.bat instead of ./gradlew.
 
+In IntelliJ IDEA, reload the Gradle project after installing the frontend dependencies. In the Gradle tool window, double-click **FlowStudio → Tasks → application → bootRunWithFlowUi**. This task builds the UI and starts Studio without any extra arguments. The equivalent terminal command is `./gradlew :FlowStudio:bootRunWithFlowUi`.
+
 The -PwithFlowUi flag builds the shared frontend and packages it into the Spring Boot static resources. Keep the terminal running while using Studio. Stop with Ctrl+C.
 
 ## 3. URLs

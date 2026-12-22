@@ -1,9 +1,1 @@
-// Application dependencies live in the root build.gradle.
-// Opt-in until the new UI replaces the legacy console.
-def flowUi = rootProject.tasks.named('buildFlowUi')
-tasks.register('buildFlowUi') { dependsOn flowUi }
-if (providers.gradleProperty('withFlowUi').isPresent()) {
-    tasks.named('processResources') {
-        from(flowUi) { into 'static/ui' }
-    }
-}
+// Application dependencies and shared FlowUI tasks live in the root build.gradle.

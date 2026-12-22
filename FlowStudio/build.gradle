@@ -1,9 +1,2 @@
 springBoot { mainClass = 'com.yogish.camunda.flowstudio.FlowStudioApplication' }
 dependencies { implementation 'org.springframework.boot:spring-boot-starter-web' }
-def flowUi = rootProject.tasks.named('buildFlowUi')
-tasks.register('buildFlowUi') { dependsOn flowUi }
-if (providers.gradleProperty('withFlowUi').isPresent()) {
-    tasks.named('processResources') {
-        from(flowUi) { into 'static/ui' }
-    }
-}
