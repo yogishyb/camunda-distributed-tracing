@@ -19,14 +19,14 @@ class ProfileUploadTest {
         byte[] bytes = "C001".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         when(store.get(7)).thenReturn(disabled, active);
         when(dispatcher.start(eq(RuntimeProfileResolver.toRuntime(active)), argThat(m -> m.payload().equals("C001")
-                && m.source() == InboundEnvelope.Source.MANUAL)))
+                && m.source() == InboundEnvelope.Source.MANUAL), false))
                 .thenReturn(new WorkflowEngine.StartResult(90071992547409931L, "claim", 3));
         String path = "/api/inbound/profiles/7/upload";
         api.perform(multipart(path).file("payload", bytes)).andExpect(status().isConflict());
         verifyNoInteractions(dispatcher);
         api.perform(multipart(path).file("payload", bytes)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.instanceId").value("90071992547409931"));
-        verify(dispatcher).start(eq(RuntimeProfileResolver.toRuntime(active)), any(InboundEnvelope.class));
+        verify(dispatcher).start(eq(RuntimeProfileResolver.toRuntime(active)), any(InboundEnvelope.class), false);
     }
 
     @Test
@@ -38,7 +38,7 @@ class ProfileUploadTest {
         var callback = new HttpProfiles.Route(8, "callback", HttpProfiles.Mode.CALLBACK, "CLAIM", 2, null, null, true);
         when(http.get(7)).thenReturn(upload);
         when(http.get(8)).thenReturn(callback);
-        when(dispatcher.start(eq(RuntimeProfileResolver.toRuntime(upload)), any()))
+        when(dispatcher.start(eq(RuntimeProfileResolver.toRuntime(upload)), any(), false))
                 .thenReturn(new WorkflowEngine.StartResult(17L, "claim", 1));
         var mvc = MockMvcBuilders.standaloneSetup(new ProfileUploadApi(new RuntimeProfileResolver(store, http), dispatcher)).build();
         mvc.perform(multipart("/api/inbound/http/7/upload").file("payload", "{}".getBytes()))
@@ -47,7 +47,7 @@ class ProfileUploadTest {
                 .andExpect(status().isConflict());
         verifyNoInteractions(store);
         verify(dispatcher).start(eq(RuntimeProfileResolver.toRuntime(upload)),
-                argThat(m -> m.source() == InboundEnvelope.Source.MANUAL && m.sourceMetadata() == null));
+                argThat(m -> m.source() == InboundEnvelope.Source.MANUAL && m.sourceMetadata() == null), false);
         verifyNoMoreInteractions(dispatcher);
     }
 }

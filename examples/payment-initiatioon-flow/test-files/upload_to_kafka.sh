@@ -1,4 +1,4 @@
-for i in {1..100}; do
+for i in {1..3000}; do
   echo "Sending message #$i..."
   curl -s -o /dev/null -w "Status: %{http_code}\n" 'http://localhost:8085/api/clusters/local/topics/qwertyui/messages' \
     -H 'Accept: */*' \

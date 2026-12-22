@@ -39,7 +39,7 @@ class RuntimeDispatcherTest {
         clearInvocations(command);
 
         assertEquals(90071992547409931L, dispatcher.start(httpProfile,
-                InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8))).instanceKey());
+                InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8)), false).instanceKey());
         var captured = ArgumentCaptor.forClass(BpmnInboundVariables.ProfileStart.class);
         verify(command).variables(captured.capture());
         var start = captured.getValue();
@@ -83,9 +83,9 @@ class RuntimeDispatcherTest {
 
     @Test
     void rejectsInvalidUploadBeforeStartingAnyWorkflow() {
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(httpProfile, InboundEnvelope.upload(new byte[0])));
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, InboundEnvelope.upload(new byte[]{(byte) 0xff})));
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(httpProfile, InboundEnvelope.upload(new byte[InboundEnvelope.MAX_PAYLOAD_BYTES + 1])));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(httpProfile, InboundEnvelope.upload(new byte[0]), false));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, InboundEnvelope.upload(new byte[]{(byte) 0xff}), false));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(httpProfile, InboundEnvelope.upload(new byte[InboundEnvelope.MAX_PAYLOAD_BYTES + 1]), false));
         verifyNoInteractions(client, history);
     }
 
@@ -96,7 +96,7 @@ class RuntimeDispatcherTest {
                 .thenThrow(new IllegalStateException("Unavailable"));
         assertEquals(FailureCode.CAMUNDA_OUTCOME_UNKNOWN,
                 assertThrows(GatewayException.class, () -> dispatcher.start(httpProfile,
-                        InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8)))).code());
+                        InboundEnvelope.upload("{}".getBytes(StandardCharsets.UTF_8)), false)).code());
         verifyNoInteractions(history);
     }
 
@@ -110,7 +110,7 @@ class RuntimeDispatcherTest {
         clearInvocations(command);
         var envelope = InboundEnvelope.http("msg-1", "{}", java.util.Map.of("revision",
                 com.fasterxml.jackson.databind.node.IntNode.valueOf(2)));
-        dispatcher.start(pinned, envelope);
+        dispatcher.start(pinned, envelope, false);
         var captured = ArgumentCaptor.forClass(com.yogish.camunda.common.model.MessageStartVariables.class);
         verify(command).variables(captured.capture());
         var projected = captured.getValue().connectionProfileInboundMessage().get("CLAIM");
@@ -125,15 +125,15 @@ class RuntimeDispatcherTest {
     void dispatchRejectsInactiveOrMismatchedRoutesBeforeEngineCall() {
         var disabled = new RuntimeProfile(7, "claims", false, httpProfile.source(), profile.message(), profile.action());
         var message = InboundEnvelope.http("id", "{}", java.util.Map.of());
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(disabled, message));
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, message));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(disabled, message, false));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, message, false));
         var kafkaMessage = new InboundEnvelope("id", InboundEnvelope.Source.KAFKA, "text/plain", "{}",
                 java.util.Map.of(), java.util.Map.of(), new InboundEnvelope.KafkaMetadata("local", "wrong-topic", 0, 1, null),
                 java.time.Instant.now());
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, kafkaMessage));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(profile, kafkaMessage, false));
         assertThrows(IllegalArgumentException.class, () -> dispatcher.publish(httpProfile, message, "c1", java.time.Duration.ZERO));
         var callback = new RuntimeProfile(7, "claims", true, httpProfile.source(), profile.message(), new RuntimeProfile.Callback());
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(callback, message));
+        assertThrows(IllegalArgumentException.class, () -> dispatcher.start(callback, message, false));
         verifyNoInteractions(client, history);
     }
 }

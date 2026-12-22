@@ -137,7 +137,7 @@ public class InstanceController {
     private InstanceStartResponseDto startProfile(String profile, MessageRequest message,String key) {
         var route = profiles.resolveHttpDirect(profile);
         checkSize(message);
-        var result = key==null?dispatcher.start(route,message.toEnvelope()):idempotency.start(route,message.toEnvelope(),key);
+        var result = key==null?dispatcher.start(route,message.toEnvelope(), false):idempotency.start(route,message.toEnvelope(),key);
         return new InstanceStartResponseDto(Long.toString(result.instanceKey()), result.workflowName(), result.workflowVersion());
     }
 

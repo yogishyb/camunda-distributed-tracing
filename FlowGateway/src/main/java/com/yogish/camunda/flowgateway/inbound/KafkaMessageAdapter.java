@@ -57,7 +57,7 @@ class KafkaMessageAdapter {
         String id = profile.id() + ":" + record.topic() + ":" + record.partition() + ":" + record.offset();
         var message = new InboundEnvelope(id, InboundEnvelope.Source.KAFKA, "text/plain",
                 payload, Map.of(), headers, metadata, Instant.now());
-        return dispatcher.start(profile, message, ingestionId);
+        return dispatcher.start(profile, message, ingestionId, false);
     }
 
 }

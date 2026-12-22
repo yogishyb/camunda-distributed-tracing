@@ -44,7 +44,7 @@ class ProfileUploadApi {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a nonempty UTF-8 payload");
         }
-        var result = dispatcher.start(profile, message);
+        var result = dispatcher.start(profile, message, simulation);
         return Map.of("instanceId", Long.toString(result.instanceKey()));
     }
 }

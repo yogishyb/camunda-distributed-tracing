@@ -28,12 +28,12 @@ public class RuntimeDispatcher {
         this.tracing = tracing;
     }
 
-    public WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope) {
-        return start(profile, envelope, null);
+    public WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope, boolean isSimulation) {
+        return start(profile, envelope, null, isSimulation);
     }
 
-    WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope, String ingestionId) {
-        validate(profile, envelope);
+    WorkflowEngine.StartResult start(RuntimeProfile profile, InboundEnvelope envelope, String ingestionId, boolean simulation) {
+        validate(profile, envelope,simulation );
         if (!(profile.action() instanceof DirectStart action))
             throw new IllegalArgumentException("Expected direct start action");
 
@@ -61,7 +61,7 @@ public class RuntimeDispatcher {
 
     public WorkflowEngine.MessageReceipt publish(RuntimeProfile profile, InboundEnvelope envelope,
                                                    String correlationKey, Duration ttl) {
-        validate(profile, envelope);
+        validate(profile, envelope, false);
         if (envelope.source() != InboundEnvelope.Source.HTTP)
             throw new IllegalArgumentException("Only HTTP messages can be published");
         if (correlationKey == null || correlationKey.isBlank() || ttl == null || ttl.isNegative())
@@ -90,8 +90,8 @@ public class RuntimeDispatcher {
         } finally { metrics.dispatch(source,outcome,System.nanoTime()-start); }
     }
 
-    private static void validate(RuntimeProfile profile, InboundEnvelope envelope) {
-        if (!profile.active()) throw new IllegalArgumentException("Profile inactive");
+    private static void validate(RuntimeProfile profile, InboundEnvelope envelope, boolean isSimulation) {
+        if (!isSimulation && !profile.active()) throw new IllegalArgumentException("Profile inactive");
         if (envelope.source() == InboundEnvelope.Source.KAFKA) {
             if (!(profile.source() instanceof KafkaSource source)
                     || !source.cluster().equals(envelope.sourceMetadata().cluster())

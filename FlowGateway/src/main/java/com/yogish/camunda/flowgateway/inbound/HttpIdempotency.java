@@ -46,7 +46,7 @@ public class HttpIdempotency {
     }
 
     public StartResult start(RuntimeProfile profile,InboundEnvelope envelope,String key) {
-        if(key==null) return dispatcher.start(profile,envelope);
+        if(key==null) return dispatcher.start(profile,envelope, false);
         validateKey(key);
         String id=IngestionIdentity.hash("HTTP_DIRECT",Long.toString(profile.id()),key);
         var action=(RuntimeProfile.DirectStart)profile.action();
@@ -59,7 +59,7 @@ public class HttpIdempotency {
                     new RuntimeProfile.DirectStart(op.workflow(),op.version()));
             var keyed=new InboundEnvelope(id,envelope.source(),envelope.contentType(),envelope.payload(),envelope.attributes(),
                     envelope.headers(),envelope.sourceMetadata(),envelope.receivedAt());
-            result=dispatcher.start(frozen,keyed,id);
+            result=dispatcher.start(frozen,keyed,id, false);
         } catch(RuntimeException failure) { failed(op,failure); throw failure; }
         // Database error after acknowledgement leaves DISPATCHING; never interpret it as a rejection.
         accepted(op,result.instanceKey(),result.workflowName(),result.workflowVersion(),null);
