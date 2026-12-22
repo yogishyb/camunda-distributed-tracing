@@ -43,7 +43,7 @@ The packaged app reads its configuration from the host's relative `./config` end
 
 The [redesign plan](../docs/flow-gateway-ui-plan.md) describes the rollout. Connections combines Kafka and HTTP with search, filters, pagination and per-connection details. Kafka listener status and actions apply to the receiving pod. Messages supports creating definitions and inspecting JSON samples. Instances shows per-connection workflow history. Monitoring shows the Kafka ingestion ledger, failures and receipts.
 
-The legacy console remains available for uploads. Recovery policies are read-only here. Manual resolution and policy editing are planned. Use the console only in trusted environments.
+The legacy console remains available for uploads. Recovery policies can be edited under an inactive Kafka connection’s Recovery policy tab. The form reads server limits, validates timing, and locks identity after the first ingestion (the backend enforces these rules). Reset restores default timing while preserving a locked identity; save is explicit. Manual resolution remains planned. Use the console only in trusted environments.
 
 ## Verification
 
