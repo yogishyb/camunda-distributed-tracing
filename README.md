@@ -178,7 +178,7 @@ Open these links on the machine running the local stack. Start StarterService se
 | Kafbat | [http://localhost:8085](http://localhost:8085) | Topics, records and consumer lag |
 | Camunda Operate | [http://127.0.0.1:8088/operate](http://127.0.0.1:8088/operate) | Monitor workflows and incidents |
 | Camunda Tasklist | [http://127.0.0.1:8088/tasklist](http://127.0.0.1:8088/tasklist) | Manage human tasks |
-| Camunda Identity | [http://127.0.0.1:8088/identity](http://127.0.0.1:8088/identity) | Manage users and groups |
+| Camunda Admin | [http://127.0.0.1:8088/admin/](http://127.0.0.1:8088/admin/) | Manage users and groups |
 | Jaeger | [http://localhost:16686](http://localhost:16686) | Search and visualize traces |
 | Kibana | [http://localhost:5601](http://localhost:5601) | Explore Elasticsearch data |
 | Mailpit (optional) | [http://localhost:8025](http://localhost:8025) | Inspect captured mail after [starting the test sink](docs/payment-initiation.md) |

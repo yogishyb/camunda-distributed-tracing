@@ -92,7 +92,9 @@ docker compose -f Infrastructure/docker-compose.yml logs --tail=200 otel-collect
 
 **OTLP connectivity**: The Collector listens on container `0.0.0.0:4317` (gRPC) and `0.0.0.0:4318` (HTTP), which Compose publishes to the host. If Java runs on your Mac, use `localhost:4318` for the manual demo. If Java runs in another Compose container, use `otel-collector:4318`.
 
-**Camunda UI fails**: The checked-in image is Camunda 8.10.0 and its REST/UI container port 8080 is published only at `127.0.0.1:8088`. Verify the container started, inspect logs for missing config/authentication, and check its documented endpoints before assuming the URL is reachable.
+**If `/identity/` returns 404**, open [Camunda Admin](http://127.0.0.1:8088/admin/) to manage users and groups. The Camunda 8.10.0 image in this project serves the UI at `/admin/`.
+
+**If all Camunda pages fail**, check the container status and logs using the commands above. Compose publishes container port 8080 only at `127.0.0.1:8088`.
 
 **Elasticsearch/Jaeger failures**: Check Elasticsearch health, disk space, and memory. The Compose Elasticsearch security setting is `xpack.security.enabled=false`, suitable only for isolated local development.
 
