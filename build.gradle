@@ -174,7 +174,10 @@ configure([project(':FlowGateway'), project(':FlowStudio')]) {
         dependsOn flowUiBuild
     }
 
-    def withUi = providers.gradleProperty('withFlowUi').isPresent()
+    // IntelliJ's Spring Boot launcher runs classes without passing Gradle project flags.
+    def withUi = providers.gradleProperty('withFlowUi')
+            .map { !it.equalsIgnoreCase('false') }
+            .getOrElse(rootProject.file('FlowUI/node_modules/vite/package.json').isFile())
     if (withUi) {
         tasks.named('processResources') {
             from(flowUiBuild) { into 'static/ui' }

@@ -20,13 +20,15 @@ Flow Config is not required. Use JDK 21 and run from the repository root:
 docker compose -f Infrastructure/docker-compose.yml up -d
 ```
 
-Once PostgreSQL is healthy, create the Gateway database (first run only):
+On a fresh PostgreSQL volume, Compose initializes `profiles` for StarterService and `flow_gateway` for Gateway. Both use the `profiles` role and its password. If you set `PROFILE_DB_PASSWORD`, use the same value in Compose and the Gateway run configuration. Changing this variable later does not update an existing role's password.
+
+PostgreSQL skips initialization scripts on existing volumes. If your volume predates this setup, run the following once after PostgreSQL is healthy. It keeps existing databases and data intact.
 
 ```bash
-docker compose -f Infrastructure/docker-compose.yml exec profile-db psql -U profiles -d postgres -c "CREATE DATABASE flow_gateway OWNER profiles;"
+docker compose -f Infrastructure/docker-compose.yml exec -T profile-db psql -X -v ON_ERROR_STOP=1 -U profiles -d postgres < Infrastructure/postgres/01-flow-gateway.sql
 ```
 
-Flyway manages the schema. Start the backend and legacy console:
+Once PostgreSQL is healthy, start the backend and legacy console. Flyway manages the schema inside `flow_gateway`.
 
 ```bash
 ./gradlew :FlowGateway:bootRun
@@ -41,12 +43,12 @@ cd ..
 ./gradlew :FlowGateway:bootRun -PwithFlowUi
 ```
 
-In IntelliJ IDEA, reload the Gradle project after installing the frontend dependencies. In the Gradle tool window, double-click **FlowGateway → Tasks → application → bootRunWithFlowUi**. This task builds the UI and starts Gateway without any extra arguments. The equivalent terminal command is `./gradlew :FlowGateway:bootRunWithFlowUi`.
+After installing the frontend dependencies, reload the Gradle project in IntelliJ IDEA. With Gradle handling builds, running `FlowGatewayApplication` directly now includes the UI. You can also double-click **FlowGateway → Tasks → application → bootRunWithFlowUi**. Use `-PwithFlowUi=false` for a backend-only build.
 
 | URL | Purpose |
 |---|---|
 | http://localhost:8081/start-service/ | Legacy console |
-| http://localhost:8081/start-service/ui/ | Shared FlowUI (requires `-PwithFlowUi`) |
+| http://localhost:8081/start-service/ui/ | Shared FlowUI (after installing frontend dependencies) |
 | http://localhost:8081/start-service/swagger-ui/index.html | Swagger |
 | http://localhost:8081/start-service/actuator/health | Health |
 

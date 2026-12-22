@@ -26,7 +26,7 @@ cd ..
 
 On Windows use gradlew.bat instead of ./gradlew.
 
-In IntelliJ IDEA, reload the Gradle project after installing the frontend dependencies. In the Gradle tool window, double-click **FlowStudio → Tasks → application → bootRunWithFlowUi**. This task builds the UI and starts Studio without any extra arguments. The equivalent terminal command is `./gradlew :FlowStudio:bootRunWithFlowUi`.
+After installing the frontend dependencies, reload the Gradle project in IntelliJ IDEA. With Gradle handling builds, running `FlowStudioApplication` directly now includes the UI. You can also double-click **FlowStudio → Tasks → application → bootRunWithFlowUi**.
 
 The -PwithFlowUi flag builds the shared frontend and packages it into the Spring Boot static resources. Keep the terminal running while using Studio. Stop with Ctrl+C.
 
@@ -72,7 +72,7 @@ The worker catalog is configured under flow.studio.workers. Each entry has job-t
 | Symptom | Check |
 |---|---|
 | npm or node not found | Install Node.js and verify node --version and npm --version. |
-| UI returns 404 | Use -PwithFlowUi and the exact /flow-studio/ui/ URL. |
+| UI returns 404 | Install the FlowUI dependencies, rebuild with Gradle and open /flow-studio/ui/ with the trailing slash. |
 | Port 8092 already in use | Stop the conflicting process or override SERVER_PORT. |
 | Catalog unavailable | Open /flow-studio/api/workers and inspect Studio logs. |
 | Frontend development proxy opens Gateway | The current Vite proxy targets Gateway; use packaged Studio as documented above. |

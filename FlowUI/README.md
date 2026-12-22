@@ -4,7 +4,9 @@ Single React/TypeScript/Vite application with MUI and TanStack Query. Gateway is
 
 ## Local build
 
-Requires Node 22.12+ and npm. Run npm install in FlowUI, then from the repository root run ./gradlew :FlowGateway:bootJar -PwithFlowUi. Open the configured Gateway context followed by /ui/ (trailing slash required). Existing root console remains available. The optional flag avoids changing existing Java-only builds. For development run npm run dev in FlowUI; the proxy assumes Gateway at localhost:8080/flow-gateway and may need adjustment for local configuration.
+Requires Node 22.12+ and npm. Run `npm ci` in FlowUI. Gradle automatically builds and packages the UI for Gateway and Studio when the local Vite package is installed. This includes Gradle builds triggered by IntelliJ's Spring Boot launcher. Without Vite, ordinary Gradle builds stay Java-only. Use `-PwithFlowUi` to require the frontend or `-PwithFlowUi=false` to skip it on ordinary builds.
+
+From the repository root run `./gradlew :FlowGateway:bootRun` and open [Gateway](http://localhost:8081/start-service/ui/) with the trailing slash. The existing root console remains available. For development run `npm run dev` in FlowUI. The proxy assumes Gateway at localhost:8080/flow-gateway and may need adjustment for local configuration.
 
 ## Initial scope
 

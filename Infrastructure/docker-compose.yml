@@ -7,9 +7,12 @@ services:
       POSTGRES_USER: profiles
       POSTGRES_PASSWORD: ${PROFILE_DB_PASSWORD:-local-profiles}
     ports: ["127.0.0.1:5433:5432"]
-    volumes: ["profile-db-data:/var/lib/postgresql/data"]
+    volumes:
+      - profile-db-data:/var/lib/postgresql/data
+      - ./postgres/01-flow-gateway.sql:/docker-entrypoint-initdb.d/01-flow-gateway.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U profiles -d profiles"]
+      # The temporary server used during initialization only accepts Unix sockets.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U profiles -d profiles"]
       interval: 5s
       timeout: 3s
       retries: 20

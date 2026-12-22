@@ -37,7 +37,7 @@ flowchart LR
 
 ## Start Flow Gateway
 
-Start local infrastructure, create the `flow_gateway` database once, and run `./gradlew :FlowGateway:bootRun`. Flow Config is not required. See the [Gateway startup guide](FlowGateway/README.md#run-locally) for database creation, the shared UI build and endpoints.
+Start local infrastructure, wait for PostgreSQL to become healthy, and run `./gradlew :FlowGateway:bootRun`. Fresh PostgreSQL volumes initialize both `profiles` and `flow_gateway`. Flow Config is optional. See the [Gateway startup guide](FlowGateway/README.md#run-locally) for existing volumes, the shared UI build and endpoints.
 
 ## Start Flow Studio
 
