@@ -2,6 +2,10 @@ camunda:
   client:
     grpc-address: http://localhost:26500
     rest-address: http://localhost:8088
+    execution-threads: ${CAMUNDA_CLIENT_EXECUTION_THREADS:4}
+    worker:
+      defaults:
+        max-jobs-active: ${CAMUNDA_CLIENT_MAX_JOBS_ACTIVE:32}
 
 worker:
   job-type: data-transformer

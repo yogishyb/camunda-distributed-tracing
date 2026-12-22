@@ -18,11 +18,20 @@ public class CamundaConfiguration {
     @Bean(destroyMethod = "close")
     public CamundaClient camundaClient(
             @Value("${camunda.client.grpc-address}") URI grpc,
-            @Value("${camunda.client.rest-address}") URI rest) {
-        log.info("Creating Camunda Client");
+            @Value("${camunda.client.rest-address}") URI rest,
+            @Value("${camunda.client.execution-threads:1}") int executionThreads,
+            @Value("${camunda.client.worker.defaults.max-jobs-active:32}") int maxJobsActive) {
+        if (executionThreads < 1 || maxJobsActive < executionThreads) {
+            throw new IllegalArgumentException("Camunda worker execution-threads must be positive and no greater than max-jobs-active");
+        }
+        log.info("Creating Camunda Client with job worker executionThreads={} maxJobsActive={}",
+                executionThreads, maxJobsActive);
         return CamundaClient.newClientBuilder()
                 .withJsonMapper(new CamundaObjectMapper(new ObjectMapper().registerModule(new JavaTimeModule())))
                 .grpcAddress(grpc).restAddress(rest)
-                .preferRestOverGrpc(false).build();
+                .preferRestOverGrpc(false)
+                .numJobWorkerExecutionThreads(executionThreads)
+                .defaultJobWorkerMaxJobsActive(maxJobsActive)
+                .build();
     }
 }
