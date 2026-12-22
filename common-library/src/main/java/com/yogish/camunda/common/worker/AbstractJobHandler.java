@@ -133,7 +133,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
             log.warn("Job {} of type {} failed", job.getKey(), jobType, failure);
             client.newFailCommand(job.getKey())
                     .retries(retries)
-                    .retryBackoff(Duration.ofSeconds(5))
+                    .retryBackoff(retryBackoff(failure))
                     .errorMessage(jobType + " failed: " + failure.getClass().getSimpleName())
                     .send().join();
             span.setAttribute("camunda.job.outcome", "failed");
@@ -141,6 +141,10 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
         }
         client.newCompleteCommand(job.getKey()).variables(output).send().join();
         span.setAttribute("camunda.job.outcome", "completed");
+    }
+
+    protected Duration retryBackoff(Exception failure) {
+        return Duration.ofSeconds(5);
     }
 
     protected final WorkflowTracing tracing() {

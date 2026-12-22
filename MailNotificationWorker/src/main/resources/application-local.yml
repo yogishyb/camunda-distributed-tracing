@@ -8,6 +8,7 @@ camunda:
         max-jobs-active: ${CAMUNDA_CLIENT_MAX_JOBS_ACTIVE:32}
 worker:
   job-type: mail-notification
+  smtp-auth-backoff: ${SMTP_AUTH_BACKOFF:15m}
 
 observability:
   tracing:
