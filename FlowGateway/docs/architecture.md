@@ -1,6 +1,6 @@
 # Flow Gateway architecture
 
-Flow Gateway is an independent Spring Boot runtime application. It receives Kafka records, HTTP requests and manual profile uploads, resolves PostgreSQL connection profiles, builds a typed internal envelope, and dispatches through the Camunda workflow port. StarterService remains separate. FlowConfig supplies service properties from GitHub, never user-authored connection profiles.
+Flow Gateway is an independent Spring Boot runtime application. It receives Kafka records, HTTP requests and manual profile uploads, resolves PostgreSQL connection profiles, builds a typed internal envelope, and dispatches through the Camunda workflow port. StarterService remains separate. Gateway loads service properties from its own Spring Boot YAML and environment overrides, never from user-authored connection profiles. FlowConfig is optional and not a runtime dependency.
 
 ## Responsibilities and boundaries
 
@@ -32,7 +32,7 @@ flowchart LR
     R -->|Indexed lookup only| C
     R --> DB
     A[Runtime recovery APIs] --> DB
-    GC[Flow Config] --> L
+    GC[Local YAML / environment variables] --> L
     GC --> R
 ```
 
