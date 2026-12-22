@@ -1,5 +1,10 @@
 import axios, { type AxiosRequestConfig } from 'axios';
-export type Config = { application: string; contextPath: string; apiBasePath: string };
+export type Config = {
+  application: string;
+  contextPath: string;
+  apiBasePath: string;
+  kafkaAdminUrl?: string;
+};
 
 const http = axios.create({ headers: { Accept: 'application/json' } });
 

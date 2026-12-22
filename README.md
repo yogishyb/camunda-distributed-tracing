@@ -6,7 +6,7 @@ This Java 21 and Spring Boot project demonstrates how independently deployed Cam
 
 [▶ Watch Yogish’s project video on YouTube](https://youtu.be/kYmRfX9UjBQ)
 
-[Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
+[React quick start](#start-the-react-development-server) · [Project URLs](#project-urls) · [Docker commands](#docker-commands) · [Complete cleanup](#complete-docker-cleanup) · [Run applications](#run-applications) · [First run](#first-run) · [Payment walkthrough](docs/payment-initiation.md) · [Architecture](docs/architecture.md) · [Worker contract](docs/worker-contract.md) · [Troubleshooting](docs/payment-initiation.md#troubleshooting)
 
 ## Flow Gateway migration
 
@@ -25,9 +25,9 @@ flowchart LR
 
 | Module | Responsibility |
 |---|---|
-| [Flow Gateway](FlowGateway/README.md) | Runtime HTTP and Kafka intake; temporary profile APIs and legacy console |
+| [Flow Gateway](FlowGateway/README.md) | Kafka and HTTP intake, connection management and delivery monitoring |
 | [Flow Studio](FlowStudio/README.md) | BPMN design-time editor and worker catalog |
-| [FlowUI](FlowUI/README.md) | Shared context-aware React frontend |
+| [FlowUI](FlowUI/README.md) | Shared React frontend for Gateway and Studio with Axios and Vite |
 | [Flow Config](FlowConfig/README.md) | Optional centralized Spring application properties (not used by the running components) |
 | [StarterService](StarterService/README.md) | Retained legacy application |
 | [Data Validator Worker](DataValidatorWorker/README.md) | Camunda schema validation jobs |
@@ -37,28 +37,75 @@ flowchart LR
 
 ## Start the React development server
 
-Run `npm ci` and `npm run dev` in `FlowUI`. Open the [workspace launcher](http://localhost:5173/) to use Gateway or Studio. See [independent frontend development](FlowUI/README.md#run-react-independently) for backend commands and proxy configuration.
+Use **one Vite server** for Gateway and Studio. Open either workspace in its own tab and edit React code without rebuilding Spring Boot.
 
-## Start Flow Gateway
+### 1. Start FlowUI
 
-The [Flow Gateway UI redesign plan](docs/flow-gateway-ui-plan.md) covers the horizontal top menu, Connections screen and phased rollout.
-
-Start local infrastructure, wait for PostgreSQL to become healthy, and run `./gradlew :FlowGateway:bootRun`. Fresh PostgreSQL volumes initialize both `profiles` and `flow_gateway`. Flow Config is optional. See the [Gateway startup guide](FlowGateway/README.md#run-locally) for existing volumes, the shared UI build and endpoints.
-
-## Start Flow Studio
-
-Flow Studio is a standalone design-time application. For its initial editor and worker catalog, no Camunda, Kafka or PostgreSQL instance is required.
-
-From the repository root, with JDK 21 and Node.js 22.12+ installed:
+Install Node.js 22.12+ and npm. From the repository root, run the following commands. You only need `npm ci` on first checkout or after the lockfile changes.
 
 ```bash
 cd FlowUI
-npm install
-cd ..
-./gradlew :FlowStudio:bootRun -PwithFlowUi
+npm ci
+npm run dev
 ```
 
-Open [Flow Studio](http://localhost:8092/flow-studio/ui/) (include the trailing slash). See the [Studio startup guide](FlowStudio/README.md) for API URLs, expected behavior and troubleshooting.
+Open the [workspace launcher](http://localhost:5173/) or use a direct link below. The launcher works with both backends stopped.
+
+| Workspace | React development URL | Proxy target | Check the API through Vite |
+|---|---|---|---|
+| Flow Gateway | [Connections](http://localhost:5173/flow-gateway) | `http://127.0.0.1:8081` | [Kafka profiles](http://localhost:5173/flow-gateway/api/inbound/profiles) |
+| Flow Studio | [BPMN editor](http://localhost:5173/flow-studio/ui/) | `http://127.0.0.1:8092` | [Worker catalog](http://localhost:5173/flow-studio/api/workers) |
+
+### 2. Start the backend you need
+
+Use JDK 21 and a separate terminal at the repository root for each service. With `-PwithFlowUi=false`, Gradle skips the frontend build. Open the UI on **port 5173** in this mode.
+
+**Gateway** needs PostgreSQL. For connection management, start the database and then run Gateway. See the [Gateway startup guide](FlowGateway/README.md#run-locally) for existing volumes and the full Kafka and Camunda stack.
+
+```bash
+docker compose -f Infrastructure/docker-compose.yml up -d --wait profile-db
+./gradlew :FlowGateway:bootRun -PwithFlowUi=false
+```
+
+**Studio** can render the BPMN editor in Vite without a backend. Start Studio for the worker catalog. It runs independently of Gateway, PostgreSQL, Kafka and Camunda.
+
+```bash
+./gradlew :FlowStudio:bootRun -PwithFlowUi=false
+```
+
+### How requests reach each backend
+
+The [shared Axios client](FlowUI/src/core/api.ts) sends requests to the current origin. [Vite](FlowUI/vite.config.ts) serves Gateway at `/flow-gateway` and proxies `/flow-gateway/api` directly to Gateway’s matching servlet API path. It proxies `/flow-studio/api` to Studio on port 8092.
+
+To use a different backend port, set `FLOW_GATEWAY_TARGET` or `FLOW_STUDIO_TARGET` before starting Vite. Use the origin only, without the servlet path. See the [development context map](FlowUI/src/core/devApps.ts) for defaults.
+
+```bash
+# Example from FlowUI when Gateway runs on port 8181
+FLOW_GATEWAY_TARGET=http://127.0.0.1:8181 npm run dev
+```
+
+If the page opens but data is missing, try the API link in the table. Check that the corresponding backend is running and that the target port matches. From `FlowUI`, run `npm test` to check proxy routing with temporary backends and `npm run build` to type-check and bundle the frontend.
+
+## Start Flow Gateway
+
+To serve React directly from Spring Boot, install frontend dependencies with `npm --prefix FlowUI ci` from the repository root. Start PostgreSQL as described above, then run `./gradlew :FlowGateway:bootRunWithFlowUi`. Open [Flow Gateway](http://localhost:8081/flow-gateway/ui/). Fresh PostgreSQL volumes initialize both `profiles` and `flow_gateway`.
+
+Use the **left sidebar** to move between screens. Collapse it to icons for more table space. The browser remembers this choice. On small screens, use the menu button to open the sidebar.
+
+| Screen | What you can do |
+|---|---|
+| **Connections** | Search and filter Kafka and HTTP connections, create profiles, inspect configuration and change activation. Kafka listener status and actions apply to the receiving pod. |
+| **Messages** | Create versioned message definitions and inspect sample JSON. |
+| **Instances** | Select a connection to view its workflow instances. |
+| **Monitoring** | Inspect the Kafka ingestion ledger, failures and delivery receipts. |
+
+Under **Tools**, **Kafka Admin** opens Kafbat in a new tab. Configure the URL in [Gateway YAML](FlowGateway/src/main/resources/application-local.yml) or set `FLOW_GATEWAY_KAFKA_ADMIN_URL` and restart Gateway. The [legacy console](http://localhost:5173/flow-gateway/legacy/) remains available through Vite for payload uploads. The [UI redesign plan](docs/flow-gateway-ui-plan.md) tracks parity follow-up.
+
+## Start Flow Studio
+
+To serve the editor directly from Spring Boot, run `npm --prefix FlowUI ci` once from the repository root, then `./gradlew :FlowStudio:bootRunWithFlowUi`. Open [Flow Studio](http://localhost:8092/flow-studio/ui/) with the trailing slash. See the [Studio startup guide](FlowStudio/README.md) for BPMN import, export and worker catalog checks.
+
+In IntelliJ IDEA, reload the Gradle project and select **FlowGateway** or **FlowStudio** → **Tasks** → **application** → **bootRunWithFlowUi**. If the same service is already running in backend-only mode, stop it before switching modes to free its port.
 
 ## Why this project exists
 
@@ -219,11 +266,14 @@ Run the tests as a non-root user for embedded PostgreSQL. Test reports are under
 
 ## Project URLs
 
-Open these links on the machine running the local stack. Start StarterService separately for the console and Swagger UI.
+Open these links on the machine running the local stack. The StarterService walkthrough uses port 8080. Flow Gateway uses port 8081.
 
 | Tool | URL | What to check |
 |---|---|---|
-| Workflow console | [http://127.0.0.1:8080/start-service/](http://127.0.0.1:8080/start-service/) | Profiles, payload uploads and instance history |
+| React workspace launcher | [http://localhost:5173/](http://localhost:5173/) | [Gateway](http://localhost:5173/flow-gateway) and [Studio](http://localhost:5173/flow-studio/ui/) through Vite |
+| Flow Gateway | [http://localhost:8081/flow-gateway/ui/](http://localhost:8081/flow-gateway/ui/) | Spring Boot with the UI included |
+| Flow Studio | [http://localhost:8092/flow-studio/ui/](http://localhost:8092/flow-studio/ui/) | Spring Boot with the BPMN editor included |
+| StarterService console | [http://127.0.0.1:8080/start-service/](http://127.0.0.1:8080/start-service/) | Profiles, payload uploads and instance history |
 | HTTP profiles | [http://127.0.0.1:8080/start-service/#http](http://127.0.0.1:8080/start-service/#http) | Direct starts and message subscriptions |
 | Message definitions | [http://127.0.0.1:8080/start-service/#messages](http://127.0.0.1:8080/start-service/#messages) | Names, versions and payload samples |
 | Swagger UI | [http://localhost:8080/start-service/swagger-ui/index.html](http://localhost:8080/start-service/swagger-ui/index.html) | Inspect and test StarterService APIs |

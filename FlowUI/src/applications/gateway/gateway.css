@@ -45,13 +45,10 @@
 .gw
   :where(
     button,
-    .flex,
     .brand,
     .system,
-    .system a,
     .connection-state,
     .env,
-    nav,
     nav a,
     .tabs,
     .tabs a,
@@ -71,56 +68,141 @@
   align-items: center;
   gap: 8px;
 }
-.gw .wrap {
-  width: 91%;
-  max-width: 1440px;
-  margin: auto;
+.gw-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
 }
-.gw .mast {
+.gw .wrap {
+  width: calc(100% - 64px);
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.gw .sidebar {
+  width: 242px;
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: white;
-  box-shadow:
-    0 1px 0 #dce3ef,
-    0 2px 6px #11264905;
-}
-.gw .top {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   background: #101e36;
-  color: white;
+  color: #fff;
 }
-.gw .top .flex {
-  height: 66px;
+.gw .sidebar-heading,
+.gw .mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 18px;
+  border-bottom: 1px solid #283750;
+}
+.gw .sidebar-heading {
   justify-content: space-between;
+  padding-right: 12px;
+  gap: 6px;
+}
+.gw .sidebar-heading button,
+.gw .mobile-bar button {
+  color: #afc0d9;
+  border-radius: 7px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.gw .sidebar-heading button:hover,
+.gw .mobile-bar button:hover {
+  color: white;
+  background: #283b5a;
+}
+.gw .sidebar.compact {
+  width: 74px;
+}
+.gw .compact .sidebar-heading {
+  flex-direction: column;
+  padding: 22px 0 12px;
+  gap: 12px;
+}
+.gw .compact nav {
+  padding: 16px 13px;
+}
+.gw .compact nav a {
+  justify-content: center;
+}
+.gw .compact nav [role='group'] + [role='group'] {
+  border-top: 1px solid #30405a;
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.gw .compact .system {
+  justify-content: center;
+  padding: 28px 0;
+}
+.gw.drawer .sidebar {
+  width: 100%;
 }
 .gw .brand {
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: -0.035em;
   font-weight: 650;
-  gap: 12px;
+  gap: 10px;
 }
 .gw .mark {
   display: grid;
   place-items: center;
-  width: 35px;
-  height: 35px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   background: linear-gradient(140deg, #59aaff, #245be4 80%);
   box-shadow: inset 0 1px 1px #ffffff47;
 }
+.gw .sidebar nav {
+  padding: 0 13px 28px;
+}
+.gw .group-title {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 620;
+  color: #91a4c2;
+  margin: 29px 13px 10px;
+}
+.gw .sidebar nav a {
+  padding: 11px 13px;
+  margin-bottom: 4px;
+  gap: 12px;
+  font-weight: 500;
+  border-radius: 8px;
+  color: #d4dfee;
+}
+.gw .sidebar nav svg {
+  width: 18px;
+  height: 18px;
+  color: #9db1d0;
+}
+.gw .sidebar nav .external {
+  margin-left: auto;
+  width: 16px;
+}
+.gw .sidebar nav a:hover {
+  background: #203454;
+}
+.gw .sidebar nav a.active {
+  background: var(--blue);
+  color: white;
+}
+.gw .sidebar nav a:is(:hover, .active) svg {
+  color: white;
+}
 .gw .system {
-  gap: 20px;
+  margin-top: auto;
+  padding: 19px 20px;
+  justify-content: space-between;
+  border-top: 1px solid #283750;
   font-size: 13px;
   color: #dce5f4;
   font-weight: 500;
-}
-.gw .system a {
-  border-left: 1px solid #35425a;
-  padding-left: 21px;
-  gap: 5px;
-}
-.gw .system a:hover {
-  color: white;
 }
 .gw .env {
   border-radius: 6px;
@@ -149,12 +231,6 @@
 .gw .offline i {
   background: #fe8383;
 }
-.gw nav {
-  gap: 33px;
-  height: 54px;
-}
-.gw nav > a,
-.gw nav > button,
 .gw .tabs > a,
 .gw .tabs > button {
   white-space: nowrap;
@@ -164,19 +240,10 @@
   color: #53627a;
   gap: 9px;
 }
-.gw nav svg:not(:last-child) {
-  width: 18px;
-}
-.gw nav > a svg {
-  width: 18px;
-}
-.gw nav .active,
-.gw nav :is(a, button):hover,
 .gw .tabs .selected,
 .gw .tabs :is(button, a):hover {
   color: var(--blue);
 }
-.gw nav .active:after,
 .gw .tabs .selected:after {
   content: '';
   position: absolute;
@@ -577,6 +644,57 @@
   padding: 20px;
   font-size: 13px;
 }
+.simulation-label {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  color: #53647c;
+  font-size: 13px;
+  font-weight: 600;
+}
+.simulation-label input,
+.simulation-payload {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d7dfeb;
+  border-radius: 8px;
+  padding: 11px 12px;
+  color: var(--ink);
+  background: white;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.simulation-drop {
+  min-height: 98px;
+  margin: 16px 0;
+  border: 1px dashed #9aabc2;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #354861;
+  background: #f8faff;
+  cursor: pointer;
+  text-align: center;
+}
+.simulation-drop.dragging {
+  border-color: #3869d4;
+  background: #eef4ff;
+}
+.simulation-drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.simulation-drop span {
+  color: #697991;
+  font-size: 12px;
+}
+.simulation-payload {
+  resize: vertical;
+}
 .gw .spin {
   animation: gw-spin 1s linear infinite;
 }
@@ -585,10 +703,31 @@
     transform: rotate(360deg);
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1040px) {
+  .gw-layout {
+    display: block;
+  }
+  .gw.drawer {
+    width: min(282px, 88vw);
+    min-height: 0;
+  }
+  .gw .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 12px 16px;
+    background: #101e36;
+    color: white;
+  }
+  .gw .mobile-bar .connection-state {
+    margin-left: auto;
+    font-size: 12px;
+  }
   .gw .wrap {
     width: 94%;
   }
+}
+@media (max-width: 1250px) {
   .gw .metrics {
     gap: 10px;
   }
@@ -608,9 +747,6 @@
   .gw .wrap {
     width: calc(100% - 32px);
   }
-  .gw .top .flex {
-    height: 58px;
-  }
   .gw .brand {
     font-size: 16px;
     gap: 8px;
@@ -619,25 +755,11 @@
     width: 30px;
     height: 30px;
   }
-  .gw .system {
-    gap: 11px;
-    font-size: 11px;
-  }
-  .gw .system .env,
-  .gw .system a span,
-  .gw .updated span,
-  .gw nav svg {
+  .gw .updated span {
     display: none;
   }
-  .gw .system a {
-    padding-left: 10px;
-  }
-  .gw nav {
-    height: 45px;
-    gap: 8px;
-    justify-content: space-between;
-    font-size: 12px;
-    overflow-x: auto;
+  .gw .mobile-bar .connection-state {
+    font-size: 11px;
   }
   .gw main.wrap {
     padding-top: 24px;

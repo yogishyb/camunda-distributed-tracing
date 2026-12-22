@@ -1,30 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Alert, createTheme, Snackbar, ThemeProvider } from '@mui/material';
-import {
-  Activity,
-  ArrowUpRight,
-  Boxes,
-  Braces,
-  Layers3,
-  ListFilter,
-  Monitor,
-  TriangleAlert,
-  Workflow,
-} from 'lucide-react';
-import {
-  HashRouter,
-  Link,
-  NavLink,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-} from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import Sidebar from './Sidebar';
 import { Config, request } from '../../core/api';
 import { Connection, FormKind, GatewayContext, endpoint, running, useProfiles } from './model';
-import { Dropdown, ErrorNotice } from './Controls';
+import { ErrorNotice } from './Controls';
 import Connections from './Connections';
 import { ActivityPage, ConnectionDetails } from './Details';
 import ProfileForms, { Messages } from './ProfileForms';
@@ -51,79 +32,6 @@ const theme = createTheme({
     MuiDialogTitle: { styleOverrides: { root: { fontWeight: 650, letterSpacing: '-.03em' } } },
   },
 });
-function Header({ config, status }: { config: Config; status: string }) {
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  return (
-    <header className="mast">
-      <div className="top">
-        <div className="wrap flex">
-          <Link className="brand" to="/connections">
-            <span className="mark">
-              <Workflow size={23} strokeWidth={2.4} />
-            </span>
-            Flow Gateway
-          </Link>
-          <div className="system">
-            <span className={'connection-state ' + status.toLowerCase()}>
-              <i />
-              {status}
-            </span>
-            {local && (
-              <span className="env">
-                <Monitor size={13} />
-                Local
-              </span>
-            )}
-            <a
-              href={config.contextPath + '/'}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open legacy console"
-            >
-              <span>Legacy console</span>
-              <ArrowUpRight size={16} />
-            </a>
-          </div>
-        </div>
-      </div>
-      <nav className="wrap" aria-label="Gateway">
-        <NavLink to="/connections">
-          <Boxes />
-          Connections
-        </NavLink>
-        <NavLink to="/messages">
-          <Braces />
-          Messages
-        </NavLink>
-        <NavLink to="/instances">
-          <Layers3 />
-          Instances
-        </NavLink>
-        <Dropdown
-          className={pathname.startsWith('/monitoring') ? 'active' : ''}
-          items={[
-            {
-              title: 'Ingestion ledger',
-              icon: <ListFilter size={17} />,
-              run: () => navigate('/monitoring/ledger'),
-            },
-            {
-              title: 'Failures',
-              icon: <TriangleAlert size={17} />,
-              run: () => navigate('/monitoring/failures'),
-            },
-          ]}
-        >
-          <Activity />
-          Monitoring
-        </Dropdown>
-      </nav>
-    </header>
-  );
-}
-
 function Workspace({ config }: { config: Config }) {
   const base = config.apiBasePath + '/inbound/';
   const profiles = useProfiles(base);
@@ -178,8 +86,8 @@ function Workspace({ config }: { config: Config }) {
         pending: toggle.isPending,
       }}
     >
-      <div className="gw">
-        <Header config={config} status={status} />
+      <div className="gw gw-layout">
+        <Sidebar config={config} status={status} />
         <main className="wrap">
           <ErrorNotice title="Kafka" error={kafka.error} retry={kafka.refetch} />
           <ErrorNotice title="HTTP" error={http.error} retry={http.refetch} />

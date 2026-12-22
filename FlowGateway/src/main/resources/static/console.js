@@ -2,6 +2,15 @@
 const el = id => document.getElementById(id);
 const modal = el('modal');
 const historyDialog = el('history');
+fetch('ui/config')
+  .then(response => response.ok ? response.json() : {})
+  .then(({kafkaAdminUrl}) => {
+    if (!kafkaAdminUrl) return;
+    el('kafkaAdmin').href = kafkaAdminUrl;
+    el('kafkaAdmin').hidden = false;
+  })
+  .catch(() => console.warn('Gateway UI configuration unavailable'));
+
 let kafka = [], http = [], messages = [], clusters = {}, busy = false;
 const isHttp = () => location.hash === '#http';
 const currentProfiles = () => isHttp() ? http : kafka;

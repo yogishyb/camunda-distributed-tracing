@@ -1,21 +1,22 @@
 # Flow Gateway UI redesign plan
 
-**Status** — Proposed implementation. The navigation decision is settled. Use a **sticky horizontal top menu** and keep the full page width available for operational tables. No permanent sidebar.
+**Status** — The first release uses a **collapsible left sidebar**. The dashboard and advanced settings remain planned.
 
 **First release** — Deliver the navigation and Connections screen together using live Gateway data. Operators should be able to find a connection, see its state, start or stop it, and investigate its activity without losing their place in the list.
 
 ## Navigation
 
-Keep branding, the environment label and connection status in a dark navy header. Put the navigation in a white row below it, with a blue underline on the active section. On narrow screens, move lower-priority items into a **More** menu in the same row.
+Group routes under Workspace, Monitoring and Tools. Highlight the current route in blue. Let users collapse the sidebar to labelled icons with tooltips and remember that choice in the browser. On narrow screens, use a menu button to open a temporary drawer.
 
-| Top menu | Destinations | Purpose |
+| Sidebar | Destinations | Purpose |
 | --- | --- | --- |
 | Overview | Dashboard | Check activity, connection health and outstanding work |
-| Connections ▾ | All connections, Kafka, HTTP | Find, create and operate inbound connections |
+| Connections | All connections, Kafka, HTTP | Find, create and operate inbound connections |
 | Messages | Message definitions | Inspect versions, descriptions and sample JSON |
 | Instances | Workflow history | Find a workflow instance and open its trace |
-| Monitoring ▾ | Ingestion ledger, Failures, Manual review, HTTP idempotency | Investigate delivery outcomes and resolve eligible records |
-| Settings ▾ | Infrastructure, Recovery policies, Preferences | Inspect runtime configuration and manage supported settings |
+| Monitoring | Ingestion ledger, Failures, Manual review, HTTP idempotency | Investigate delivery outcomes and resolve eligible records |
+| Tools | Kafka Admin, Legacy console | Open the configured Kafka administration URL or upload a payload in the legacy console |
+| Settings | Infrastructure, Recovery policies, Preferences | Inspect runtime configuration and manage supported settings |
 
 Open **Connections** by default until Overview has real data. Add menu destinations as they become usable. Keep a link to the legacy console until the new screens cover its workflows.
 
@@ -24,10 +25,6 @@ Open **Connections** by default until Overview has real data. Add menu destinati
 The example rows below illustrate the layout. Use the existing Kafka and HTTP APIs for the live table.
 
 ```text
-Flow Gateway                                           Connected   LOCAL
-Overview   Connections ▾   Messages   Instances   Monitoring ▾   Settings ▾
-           ─────────────
-
 Connections                                           + New connection ▾
 All   Kafka   HTTP
 
@@ -44,6 +41,7 @@ Settlement        HTTP    /settlement   SettleFlow     Inactive             ⋮
 - Identify a connection by transport and profile ID. Kafka and HTTP profiles can share a numeric ID.
 - Keep Kafka listener state local to the receiving pod. Label actions **Start on this pod** and **Stop on this pod**. Explain a wrong-pod conflict and refresh the row after a state change. Use **Activate** and **Deactivate** for HTTP.
 - Let users select Kafka or HTTP from **New connection**. Reuse the existing forms, validate inputs inline and explain that new profiles start inactive. Offer a link to create a message definition when none exists.
+- Add **Simulate** to connection details with editable text and file picker / drag and drop. Simulation works while a connection is inactive. Direct profiles submit UTF-8 text through the simulation route; HTTP message-start profiles publish a text message with a correlation key. State that direct tests create real workflow instances, Kafka profile tests bypass the broker, payloads are limited to 256 KiB, and callback profiles need an existing workflow instance.
 
 ## Overview
 
@@ -76,10 +74,10 @@ Make summary counts open the corresponding filtered lists. Label the time range,
 
 | Phase | Priority | Deliverable |
 | --- | --- | --- |
-| 1. Foundation | P0 | Top navigation, theme, bookmarkable routes, reusable tables, dialogs, status labels and notifications |
+| 1. Foundation | P0 | Collapsible sidebar, theme, bookmarkable routes, reusable tables, dialogs, status labels and notifications |
 | 2. Connections | P0 | Unified list, search, filters, creation, state changes and connection details |
 | 3. Messages | P0 | Searchable definitions, version display, JSON editor, validation and creation |
-| 4. Instances | P0 | Per-connection history, payload submission, Camunda Operate and Jaeger links |
+| 4. Instances | P0 | Per-connection history, connection simulation, Camunda Operate and Jaeger links |
 | 5. Monitoring | P1 | Ledger, receipt details, failure investigation, manual review and HTTP idempotency lookup |
 | 6. Dashboard | P1 | Time-range summaries, throughput chart, connection health and recent activity |
 | 7. Settings | P2 | Recovery policy editor with server limits, infrastructure information and preferences |
@@ -88,12 +86,14 @@ Make summary counts open the corresponding filtered lists. Label the time range,
 
 Keep React, TypeScript, Material UI and TanStack Query. Introduce React Router for bookmarkable screens. Resolve API paths from `/ui/config` under the host context. Verify that direct links survive reloads under the default and a custom context path.
 
+Legacy-console parity still needs per-profile Jaeger shortcuts and per-instance Operate and Jaeger links, including a direct Operate link after simulation starts a workflow. Keep the legacy console available until these investigation links are covered.
+
 ```text
 FlowUI/src/
   core/
     api/
     theme/
-    layout/         AppHeader, TopNavigation
+    layout/         Sidebar
     components/     DataTable, StatusBadge, MetricCard, JsonEditor
   applications/
     gateway/

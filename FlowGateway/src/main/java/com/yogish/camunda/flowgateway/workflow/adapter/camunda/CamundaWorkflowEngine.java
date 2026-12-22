@@ -23,10 +23,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import com.yogish.camunda.flowgateway.inbound.BpmnInboundVariables;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** The Camunda adapter for direct starts, message starts and callbacks. */
 @Service
 public class CamundaWorkflowEngine implements WorkflowEngine {
+    private static final Logger log = LoggerFactory.getLogger(CamundaWorkflowEngine.class);
 
     private final CamundaClient client;
     private final WorkflowTracing tracing;
@@ -67,7 +70,11 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
                         ? prepared.requestTimeout(Duration.ofMillis(dispatchTimeoutMs)).send().join(dispatchTimeoutMs,TimeUnit.MILLISECONDS)
                         : prepared.send().join();
             } catch (RuntimeException failure) {
-                throw GatewayException.camunda(failure);
+                var classified = GatewayException.camunda(failure);
+                log.warn("Camunda workflow command failed: code={} processId={} requestedVersion={} detail={} causeType={}. Check that the workflow is deployed and the process ID, version, and command configuration match.",
+                        classified.code(), processId, version == null ? "LATEST" : version,
+                        classified.detail(), failure.getClass().getSimpleName());
+                throw classified;
             }
             long key = instance.getProcessInstanceKey();
             span.setAttribute("camunda.process.instance.key", Long.toString(key));
@@ -120,7 +127,10 @@ public class CamundaWorkflowEngine implements WorkflowEngine {
                     .variables(variables)
                     .send().join();
         } catch (RuntimeException failure) {
-            throw GatewayException.camunda(failure);
+            var classified = GatewayException.camunda(failure);
+            log.warn("Camunda message command failed: code={} messageName={} detail={} causeType={}. Check the deployed message start or callback configuration and correlation key.",
+                    classified.code(), message.messageName(), classified.detail(), failure.getClass().getSimpleName());
+            throw classified;
         }
         return new MessageReceipt(message.messageId(), response.getMessageKey());
     }

@@ -49,16 +49,22 @@ After installing the frontend dependencies, reload the Gradle project in Intelli
 
 | URL | Purpose |
 |---|---|
-| http://localhost:8081/start-service/ | Legacy console |
-| http://localhost:8081/start-service/ui/ | Shared FlowUI (after installing frontend dependencies) |
-| http://localhost:8081/start-service/swagger-ui/index.html | Swagger |
-| http://localhost:8081/start-service/actuator/health | Health |
+| http://localhost:8081/flow-gateway/ | Legacy console |
+| http://localhost:8081/flow-gateway/ui/ | Shared FlowUI (after installing frontend dependencies) |
+| http://localhost:8081/flow-gateway/swagger-ui/index.html | Swagger |
+| http://localhost:8081/flow-gateway/actuator/health | Health |
 
 ## Local configuration
 
 The default Spring profile is `local`. Edit [application-local.yml](src/main/resources/application-local.yml) or override the existing environment variables (including `FLOW_GATEWAY_PORT`, `FLOW_GATEWAY_CONTEXT_PATH`, `PROFILE_DB_URL`, `PROFILE_DB_USER`, `PROFILE_DB_PASSWORD`, `CAMUNDA_GRPC_ADDRESS`, `CAMUNDA_REST_ADDRESS`, `PROFILE_KAFKA_BOOTSTRAP` and `OTEL_TRACES_ENDPOINT`). Use environment variables or a secret store for real credentials. FlowConfig and `FLOW_CONFIG_URL` are no longer used by Gateway.
 
 The legacy context path is retained for compatibility. Override with `FLOW_GATEWAY_CONTEXT_PATH`. Do not activate overlapping Kafka routes in StarterService and FlowGateway.
+
+### Kafka Admin link
+
+Open **Tools → Kafka Admin** in the Gateway sidebar. The legacy console uses the same URL. Set `flow.gateway.ui.kafka-admin-url` in [application-local.yml](src/main/resources/application-local.yml) or override it with `FLOW_GATEWAY_KAFKA_ADMIN_URL`. The local default is [Kafbat](http://localhost:8085). Use a browser-accessible HTTP or HTTPS address without credentials. Leave the setting empty to hide the link.
+
+Restart Gateway and reload the page after changing the URL. Both Vite and the packaged frontend read `kafkaAdminUrl` from [the UI configuration endpoint](http://localhost:8081/flow-gateway/ui/config). No frontend rebuild is required for URL changes.
 
 ## Documentation
 

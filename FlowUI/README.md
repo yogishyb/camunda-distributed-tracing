@@ -16,7 +16,7 @@ Open the [local launcher](http://localhost:5173/). You can use both workspaces i
 
 | Workspace | Vite URL | Backend target |
 | --- | --- | --- |
-| Gateway | [Connections](http://localhost:5173/start-service/ui/) | `http://127.0.0.1:8081` |
+| Gateway | [Connections](http://localhost:5173/flow-gateway) | `http://127.0.0.1:8081` |
 | Studio | [BPMN editor](http://localhost:5173/flow-studio/ui/) | `http://127.0.0.1:8092` |
 
 Start only the backend you need in a separate terminal at the repository root. Each command stays running.
@@ -31,13 +31,13 @@ Start only the backend you need in a separate terminal at the repository root. E
 
 Gateway needs [PostgreSQL](../FlowGateway/README.md#run-locally). Studio's editor can run without the Studio backend, but the worker catalog needs it. The launcher and frontend can start without either server.
 
-Vite keeps the servlet context when forwarding requests. For example, [Gateway profiles](http://localhost:5173/start-service/api/inbound/profiles) go to Gateway and [Studio workers](http://localhost:5173/flow-studio/api/workers) go to Studio. Use these links to check connectivity. The [development context map](src/core/devApps.ts) defines the paths and defaults. To change a backend origin, set `FLOW_GATEWAY_TARGET` or `FLOW_STUDIO_TARGET` before starting Vite. For example, run `FLOW_GATEWAY_TARGET=http://127.0.0.1:8181 npm run dev` to use port 8181. Keep context paths out of the target URLs.
+Vite serves the Gateway UI at `/flow-gateway` and proxies [Gateway profiles](http://localhost:5173/flow-gateway/api/inbound/profiles) to the matching Gateway servlet API path. The legacy console is available at `/flow-gateway/legacy/`. [Studio workers](http://localhost:5173/flow-studio/api/workers) still go to Studio. The [development context map](src/core/devApps.ts) defines the paths and defaults. To change a backend origin, set `FLOW_GATEWAY_TARGET` or `FLOW_STUDIO_TARGET` before starting Vite. For example, run `FLOW_GATEWAY_TARGET=http://127.0.0.1:8181 npm run dev` to use port 8181. Keep context paths out of the target URLs.
 
 ## Spring Boot packaging
 
 Gradle automatically builds and packages the UI for Gateway and Studio when the local Vite package is installed. This includes Gradle builds triggered by IntelliJ. Without Vite, ordinary Gradle builds stay Java-only. Use `-PwithFlowUi` to require the frontend or `-PwithFlowUi=false` to skip it on ordinary builds.
 
-The packaged app reads its configuration from the host's relative `./config` endpoint. Open [Gateway](http://localhost:8081/start-service/ui/) or [Studio](http://localhost:8092/flow-studio/ui/) with the trailing slash. Hash routes preserve filters and detail links across reloads.
+The packaged app reads its configuration from the host's relative `./config` endpoint. Open [Gateway](http://localhost:8081/flow-gateway/ui/) or [Studio](http://localhost:8092/flow-studio/ui/) with the trailing slash. Hash routes preserve filters and detail links across reloads.
 
 ## Gateway features
 

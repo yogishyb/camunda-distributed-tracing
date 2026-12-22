@@ -36,6 +36,8 @@ test('one Vite server keeps the UI local and routes each servlet context to its 
   });
   for (const path of [
     '/',
+    '/flow-gateway',
+    '/flow-gateway/',
     '/start-service/ui/',
     '/flow-studio/ui/',
     '/flow-studio/ui/index.html?preview=1',
@@ -43,14 +45,18 @@ test('one Vite server keeps the UI local and routes each servlet context to its 
     assert.match((await client.get(path)).data, /src\/main.tsx/);
   }
   for (const [key, path] of [
-    ['gateway', '/start-service/ui/config'],
-    ['gateway', '/start-service/api/inbound/profiles?before=one%7Ctwo'],
+    ['gateway', '/flow-gateway/ui/config'],
+    ['gateway', '/flow-gateway/api/inbound/profiles?before=one%7Ctwo'],
     ['studio', '/flow-studio/ui/config'],
     ['studio', '/flow-studio/api/workers'],
   ]) {
-    assert.deepEqual((await client.get(path)).data, { key, path, method: 'GET', body: '' });
+    const backendPath = path;
+    assert.deepEqual((await client.get(path)).data, { key, path: backendPath, method: 'GET', body: '' });
   }
-  const path = '/start-service/api/inbound/http/1/active';
+  const path = '/flow-gateway/api/inbound/http/1/active';
   const result = await client.put(path, false, { headers: { 'Content-Type': 'application/json' } });
   assert.deepEqual(result.data, { key: 'gateway', path, method: 'PUT', body: 'false' });
+  assert.deepEqual((await client.get('/flow-gateway/legacy/ui/config')).data, {
+    key: 'gateway', path: '/flow-gateway/ui/config', method: 'GET', body: '',
+  });
 });

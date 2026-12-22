@@ -49,6 +49,14 @@ public class RuntimeProfileResolver {
         return requireActive(profile);
     }
 
+    /** Simulation is an explicit operator action and may use an inactive direct profile. */
+    public RuntimeProfile resolveSimulation(Ref ref) {
+        var profile = find(ref);
+        if (!(profile.action() instanceof DirectStart))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Requires a direct workflow");
+        return profile;
+    }
+
     private RuntimeProfile resolveHttp(String name) {
         var profile = toRuntime(http.resolve(name));
         if (!profile.active()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No active HTTP profile");

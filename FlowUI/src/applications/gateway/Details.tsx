@@ -10,7 +10,7 @@ import {
   DialogActions,
   LinearProgress,
 } from '@mui/material';
-import { ArrowLeft, ChevronRight, Info } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Info, Play } from 'lucide-react';
 import { request } from '../../core/api';
 import { Connection, action, endpoint, pathFor, source, target, useGateway } from './model';
 import { ErrorNotice, PageTitle, Refresh, Status } from './Controls';
@@ -123,6 +123,79 @@ function IngestionDialog({ path, close }: { path: string; close: () => void }) {
       </DialogContent>
       <DialogActions>
         <Button onClick={close}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function ConnectionSimulation({ row, close }: { row: Connection; close: () => void }) {
+  const { base, contextPath } = useGateway();
+  const [payload, setPayload] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [correlationKey, setCorrelationKey] = useState('simulation-' + Date.now());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const messageStart = row.type === 'http' && row.profile.mode === 'MESSAGE_START';
+  const callback = row.type === 'http' && row.profile.mode === 'CALLBACK';
+  const useFile = async (selected: File) => {
+    setError('');
+    if (selected.size > 262144) { setError('Files must be 256 KiB or smaller.'); return; }
+    try {
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer());
+      if (!content.trim()) { setError('Choose a nonempty file.'); return; }
+      setFile(selected);
+      setPayload(content);
+    } catch {
+      setFile(null);
+      setError('This file is not valid UTF-8 text.');
+    }
+  };
+  const submit = async () => {
+    if (new TextEncoder().encode(payload).length > 262144) { setError('Payloads must be 256 KiB or smaller.'); return; }
+    if (!payload.trim()) { setError('Payload cannot be empty.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const response = messageStart
+        ? await request<Record<string, unknown>>(contextPath + '/messages/' + encodeURIComponent(row.profile.name), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            data: { correlationKey, ttlSeconds: 300, incomingMessage: { payload, attributes: {} } },
+          })
+        : await request<Record<string, unknown>>(base + endpoint(row) + '/simulate', {
+            method: 'POST',
+            data: (() => { const form = new FormData(); form.append('payload', new Blob([payload], { type: 'text/plain; charset=utf-8' }), file?.name || 'simulation.txt'); return form; })(),
+          });
+      setResult(response ?? {});
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Simulation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open fullWidth maxWidth="sm" onClose={busy ? undefined : close}>
+      <DialogTitle>Simulate connection</DialogTitle>
+      <DialogContent dividers>
+        <p className="note">{callback ? 'Callback connections resume an existing workflow and cannot be tested with a new payload here.' : messageStart ? 'Publishes a text message and may start a waiting workflow. A matching workflow is not guaranteed.' : 'Sends UTF-8 text through this profile and starts a real workflow instance. Kafka tests use the profile mapping directly and do not publish a Kafka record. Maximum file size is 256 KiB.'}</p>
+        {!callback && !result && <>
+          {messageStart && <label className="simulation-label">Correlation key<input value={correlationKey} onChange={(event) => setCorrelationKey(event.target.value)} /></label>}
+          <label className={'simulation-drop' + (dragging ? ' dragging' : '')} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); const dropped = event.dataTransfer.files[0]; if (dropped) void useFile(dropped); }}>
+            <input type="file" onChange={(event) => { const selected = event.target.files?.[0]; if (selected) void useFile(selected); event.target.value = ''; }} />
+            <strong>{file ? file.name : 'Drop a text file here or browse'}</strong>
+            <span>{file ? `${file.size.toLocaleString()} bytes · UTF-8 text` : 'Any file extension · UTF-8 text up to 256 KiB'}</span>
+          </label>
+          <label className="simulation-label">Payload text<textarea className="simulation-payload" rows={10} placeholder="Paste any UTF-8 text payload…" value={payload} onChange={(event) => { setFile(null); setPayload(event.target.value); }} /></label>
+          {error && <Alert severity="error">{error}</Alert>}
+        </>}
+        {callback && <Alert severity="info">Use a real callback operation with an existing instance to test this connection.</Alert>}
+        {result && <><Alert severity="success">Simulation request accepted.</Alert><pre className="gw-code">{JSON.stringify(result, null, 2)}</pre></>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close} disabled={busy}>{result || callback ? 'Close' : 'Cancel'}</Button>
+        {!callback && !result && <Button variant="contained" startIcon={<Play size={16} />} onClick={submit} disabled={busy || !payload.trim() || (messageStart && !correlationKey.trim())}>{busy ? 'Sending…' : 'Send test payload'}</Button>}
       </DialogActions>
     </Dialog>
   );
@@ -299,6 +372,7 @@ export function ConnectionDetails() {
   const { type, id, view = 'overview' } = useParams();
   const { search } = useLocation();
   const { rows, loading, contextPath, base, toggle, pending } = useGateway();
+  const [simulate, setSimulate] = useState(false);
   const row = rows.find((r) => r.type === type && String(r.profile.id) === id);
   const back = (
     <Link className="back" to={'/connections' + search}>
@@ -338,6 +412,7 @@ export function ConnectionDetails() {
           <button className="btn primary" disabled={pending} onClick={() => toggle(row)}>
             {action(row)}
           </button>
+          <button className="btn" onClick={() => setSimulate(true)}><Play size={15} /> Simulate</button>
         </div>
       </PageTitle>
       <div className="panel">
@@ -387,6 +462,7 @@ export function ConnectionDetails() {
           <ActivityTable key={endpoint(row) + view} view={view as View} row={row} />
         )}
       </div>
+      {simulate && <ConnectionSimulation row={row} close={() => setSimulate(false)} />}
     </>
   );
 }

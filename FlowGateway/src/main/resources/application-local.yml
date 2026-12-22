@@ -1,8 +1,13 @@
 server:
   address: ${FLOW_GATEWAY_BIND_ADDRESS:127.0.0.1}
   servlet:
-    context-path: ${FLOW_GATEWAY_CONTEXT_PATH:/start-service}
+    context-path: ${FLOW_GATEWAY_CONTEXT_PATH:/flow-gateway}
   port: ${FLOW_GATEWAY_PORT:8081}
+
+flow:
+  gateway:
+    ui:
+      kafka-admin-url: ${FLOW_GATEWAY_KAFKA_ADMIN_URL:http://localhost:8085}
 
 camunda:
   client:
