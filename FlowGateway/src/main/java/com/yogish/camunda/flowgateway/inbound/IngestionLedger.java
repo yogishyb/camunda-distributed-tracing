@@ -267,6 +267,28 @@ class IngestionLedger {
                 "and (created_at,ingestion_id)<(?,cast(? as char(64))) order by created_at desc,ingestion_id desc limit ?",
                 ROW,profile,before,beforeId,limit);
     }
+    List<Entry> list(long profile,boolean failuresOnly,Status status,String query,
+                     OffsetDateTime before,String beforeId,int limit) {
+        String sql=SELECT+"where profile_id=? "+(failuresOnly?"and failure_code is not null ":"")+
+                "and (cast(? as varchar) is null or status=?) "+
+                "and (cast(? as varchar) is null or ingestion_id like '%'||?||'%' or coalesce(failure_code,'') ilike '%'||?||'%' "+
+                "or coalesce(failure_reason,'') ilike '%'||?||'%' or workflow ilike '%'||?||'%') "+
+                "and (created_at,ingestion_id)<(?,cast(? as char(64))) order by created_at desc,ingestion_id desc limit ?";
+        String statusValue=status==null?null:status.name();
+        return db.query(sql,ROW,profile,statusValue,statusValue,query,query,query,query,query,before,beforeId,limit);
+    }
+    record Summary(long total,long failed,long accepted,long pending,long manualReview) {}
+    Summary summary(long profile) {
+        return db.queryForObject("""
+                select count(*) as total,
+                  count(*) filter (where failure_code is not null) as failed,
+                  count(*) filter (where status in ('ACCEPTED','OPERATOR_CONFIRMED')) as accepted,
+                  count(*) filter (where status in ('RECEIVED','DISPATCHING','RETRY_PENDING','UNKNOWN_RETRY_SCHEDULED')) as pending,
+                  count(*) filter (where status='MANUAL_REVIEW_REQUIRED') as manual_review
+                from ingestion_record where profile_id=?
+                """,(rs,i)->new Summary(rs.getLong("total"),rs.getLong("failed"),rs.getLong("accepted"),
+                rs.getLong("pending"),rs.getLong("manual_review")),profile);
+    }
     List<Receipt> receipts(String id,int limit) {
         return db.query("""
                 select topic,partition_number,record_offset,record_timestamp from ingestion_receipt

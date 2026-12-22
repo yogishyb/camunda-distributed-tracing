@@ -86,7 +86,7 @@ Make summary counts open the corresponding filtered lists. Label the time range,
 
 Keep React, TypeScript, Material UI and TanStack Query. Introduce React Router for bookmarkable screens. Resolve API paths from `/ui/config` under the host context. Verify that direct links survive reloads under the default and a custom context path.
 
-Legacy-console parity still needs per-profile Jaeger shortcuts and per-instance Operate and Jaeger links, including a direct Operate link after simulation starts a workflow. Keep the legacy console available until these investigation links are covered.
+Legacy-console investigation links are available in connection details and instance history: profile Jaeger searches use profile tags, instance Jaeger searches add the process key and time window, and instance keys open Operate. A successful direct simulation also links to its new Operate instance.
 
 ```text
 FlowUI/src/

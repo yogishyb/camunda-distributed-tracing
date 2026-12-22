@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/inbound/profiles/{profileId}")
 class IngestionRecoveryApi {
     record Page(List<IngestionLedger.Entry> records,String next) {}
+    record Summary(long total,long failed,long accepted,long pending,long manualReview) {}
     record Details(IngestionLedger.Entry ingestion,List<IngestionLedger.Receipt> receipts) {}
     enum Action { CONFIRM, REJECT }
     record Resolution(@NotNull Action action, @NotBlank @Size(max=500) String reason, String processInstanceKey) {}
@@ -40,20 +41,30 @@ class IngestionRecoveryApi {
     void policy(@PathVariable long profileId,@Valid @RequestBody RecoveryPolicy p) { policies.put(profileId,p); }
     @GetMapping("/ingestions")
     Page list(@PathVariable long profileId,@RequestParam(defaultValue="false") boolean failuresOnly,
+              @RequestParam(required=false) IngestionLedger.Status status,
+              @RequestParam(required=false) String q,
               @RequestParam(required=false) String before,@RequestParam(defaultValue="25") int limit) {
         check(profileId);
         OffsetDateTime time=OffsetDateTime.parse("9999-12-31T23:59:59Z");String id="f".repeat(64);
         try {
             if(limit<1||limit>100)throw new IllegalArgumentException();
+            if(q!=null&&q.length()>100)throw new IllegalArgumentException();
             if(before!=null) {
                 var parts=before.split("\\|",-1);
                 if(parts.length!=2||!parts[1].matches("[0-9a-f]{64}"))throw new IllegalArgumentException();
                 time=OffsetDateTime.parse(parts[0]);id=parts[1];
             }
         } catch(RuntimeException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid ingestion cursor or limit"); }
-        var rows=ledger.list(profileId,failuresOnly,time,id,limit+1);
+        var query=q==null||q.isBlank()?null:q.strip();
+        var rows=ledger.list(profileId,failuresOnly,status,query,time,id,limit+1);
         String next=rows.size()>limit?rows.get(limit-1).createdAt()+"|"+rows.get(limit-1).id():null;
         return new Page(List.copyOf(rows.subList(0,Math.min(limit,rows.size()))),next);
+    }
+    @GetMapping("/ingestions/summary")
+    Summary summary(@PathVariable long profileId) {
+        check(profileId);
+        var counts=ledger.summary(profileId);
+        return new Summary(counts.total(),counts.failed(),counts.accepted(),counts.pending(),counts.manualReview());
     }
     @GetMapping("/ingestions/{id}")
     Details detail(@PathVariable long profileId,@PathVariable String id) {

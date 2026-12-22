@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,7 +10,7 @@ import {
   DialogActions,
   LinearProgress,
 } from '@mui/material';
-import { ArrowLeft, ChevronRight, Info, Play } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, Info, Play } from 'lucide-react';
 import { request } from '../../core/api';
 import { Connection, action, endpoint, pathFor, source, target, useGateway } from './model';
 import { ErrorNotice, PageTitle, Refresh, Status } from './Controls';
@@ -26,6 +26,7 @@ type Entry = {
   nextCheckAt?: string;
 };
 type Page = { records: Entry[]; next?: string };
+type LedgerSummary = { total: number; failed: number; accepted: number; pending: number; manualReview: number };
 type Detail = { ingestion: Entry; receipts: { topic: string; partition: number; offset: string }[] };
 type History = {
   instances: {
@@ -49,6 +50,25 @@ type Recovery = {
 const titles = { instances: 'Instances', ledger: 'Ingestion ledger', failures: 'Failures' };
 type View = keyof typeof titles;
 const date = (s: string) => new Date(s).toLocaleString();
+function operateUrl(key: string) {
+  return `http://${location.hostname}:8088/operate/processes/${encodeURIComponent(key)}`;
+}
+function jaegerUrl(profile: string, instance?: History['instances'][number], service = 'flow-gateway') {
+  const tags: Record<string, string> = { 'inbound.profile': profile };
+  const startedAt = instance && Date.parse(instance.startedAt);
+  if (instance) tags['camunda.process.instance.key'] = instance.key;
+  const end = (startedAt ? startedAt + 30 * 60_000 : Date.now()) * 1000;
+  const url = new URL('/search', `http://${location.hostname}:16686`);
+  url.search = new URLSearchParams({
+    service,
+    tags: JSON.stringify(tags),
+    lookback: '1h',
+    limit: '20',
+    start: String(end - 3_600_000_000),
+    end: String(end),
+  }).toString();
+  return url.toString();
+}
 function Fields({ fields }: { fields: Record<string, string | number | null | undefined> }) {
   return (
     <dl className="fields">
@@ -102,12 +122,12 @@ function IngestionDialog({ path, close }: { path: string; close: () => void }) {
               fields={{
                 'Ingestion ID': entry.id,
                 Status: entry.status,
-                'Instance key': entry.instanceKey,
                 'Lookup attempts': entry.reconciliationAttempts,
                 Failure: entry.failureReason || entry.failureCode,
                 'Next check': entry.nextCheckAt && date(entry.nextCheckAt),
               }}
             />
+            {entry.instanceKey && <p className="inset"><strong>Instance key:</strong> <a href={operateUrl(entry.instanceKey)} target="_blank" rel="noopener noreferrer">{entry.instanceKey} <ExternalLink size={13} /></a></p>}
             <h3>Kafka receipts</h3>
             {detail.data?.receipts.map((r) => (
               <p key={[r.topic, r.partition, r.offset].join('/')}>
@@ -191,7 +211,7 @@ function ConnectionSimulation({ row, close }: { row: Connection; close: () => vo
           {error && <Alert severity="error">{error}</Alert>}
         </>}
         {callback && <Alert severity="info">Use a real callback operation with an existing instance to test this connection.</Alert>}
-        {result && <><Alert severity="success">Simulation request accepted.</Alert><pre className="gw-code">{JSON.stringify(result, null, 2)}</pre></>}
+        {result && <><Alert severity="success">Simulation request accepted.</Alert>{typeof result.instanceId === 'string' && <p><a href={operateUrl(result.instanceId)} target="_blank" rel="noopener noreferrer">Open workflow in Operate <ExternalLink size={14} /></a></p>}<pre className="gw-code">{JSON.stringify(result, null, 2)}</pre></>}
       </DialogContent>
       <DialogActions>
         <Button onClick={close} disabled={busy}>{result || callback ? 'Close' : 'Cancel'}</Button>
@@ -203,21 +223,35 @@ function ConnectionSimulation({ row, close }: { row: Connection; close: () => vo
 function ActivityTable({ row, view }: { row: Connection; view: View }) {
   const { base } = useGateway();
   const [cursor, setCursor] = useState('');
+  const [cursors, setCursors] = useState<string[]>(['']);
+  const [pageSize, setPageSize] = useState(25);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [search, setSearch] = useState('');
   const [entry, inspect] = useState('');
   const history = view === 'instances';
   const path = base + endpoint(row);
   const ledger = path + '/ingestions';
+  useEffect(() => {
+    setCursor('');
+    setCursors(['']);
+  }, [view, filterStatus, search, pageSize]);
+  const summary = useQuery({
+    queryKey: ['ingestion-summary', ledger],
+    queryFn: () => request<LedgerSummary>(ledger + '/summary'),
+    enabled: !history,
+  });
   const query = useQuery<History | Page>({
-    queryKey: ['activity', path, view, cursor],
+    queryKey: ['activity', path, view, cursor, pageSize, filterStatus, search],
     queryFn: () =>
       history
         ? request<History>(path + '/instances' + (cursor ? '?after=' + encodeURIComponent(cursor) : ''))
-        : request<Page>(
-            ledger +
-              '?limit=25&failuresOnly=' +
-              (view === 'failures') +
-              (cursor ? '&before=' + encodeURIComponent(cursor) : ''),
-          ),
+        : request<Page>(ledger + '?' + new URLSearchParams({
+            limit: String(pageSize),
+            failuresOnly: String(view === 'failures'),
+            ...(filterStatus ? { status: filterStatus } : {}),
+            ...(search.trim() ? { q: search.trim() } : {}),
+            ...(cursor ? { before: cursor } : {}),
+          }).toString()),
   });
   const data = query.data;
   return (
@@ -228,6 +262,26 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
         </h2>
         <Refresh busy={query.isFetching} run={query.refetch} />
       </div>
+      {!history && <>
+        <ErrorNotice error={summary.error} retry={summary.refetch} />
+        <div className="metrics ledger-metrics">
+          {[
+            ['Total', summary.data?.total],
+            ['Failed', summary.data?.failed],
+            ['Accepted', summary.data?.accepted],
+            ['Pending', summary.data?.pending],
+            ['Manual review', summary.data?.manualReview],
+          ].map(([label, value]) => <div key={String(label)}><div><span>{label}</span><strong>{value ?? (summary.isPending ? '…' : '—')}</strong></div></div>)}
+        </div>
+        <div className="tools ledger-filters">
+          <input type="search" aria-label="Search ingestion history" placeholder="Search ID, failure or workflow" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <select aria-label="Filter ingestion status" value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)}>
+            <option value="">All statuses</option>
+            {['RECEIVED','DISPATCHING','RETRY_PENDING','UNKNOWN_RETRY_SCHEDULED','ACCEPTED','SYSTEM_REJECTED','MANUAL_REVIEW_REQUIRED','OPERATOR_CONFIRMED','OPERATOR_REJECTED'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+          </select>
+          <label>Rows <select aria-label="Rows per page" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>{[10,25,50,100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+        </div>
+      </>}
       <ErrorNotice error={query.error} retry={query.refetch} />
       {query.isPending && <LinearProgress />}
       {data && (
@@ -242,18 +296,20 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
                     <th>Version</th>
                     <th>Started</th>
                     <th>State</th>
+                    <th>Links</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.instances.map((item) => (
                     <tr key={item.key}>
-                      <td>{item.key}</td>
+                      <td><a href={operateUrl(item.key)} target="_blank" rel="noopener noreferrer">{item.key} <ExternalLink size={13} /></a></td>
                       <td>{item.workflow}</td>
                       <td>{item.version ?? '—'}</td>
                       <td>{date(item.startedAt)}</td>
                       <td>
                         <Status value={item.incident ? 'INCIDENT' : item.state} />
                       </td>
+                      <td><a href={jaegerUrl(row.profile.name, item, row.type === 'http' && row.profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'flow-gateway')} target="_blank" rel="noopener noreferrer">Jaeger <ExternalLink size={13} /></a></td>
                     </tr>
                   ))}
                 </tbody>
@@ -281,7 +337,7 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
                       <td>
                         <Status value={item.status} />
                       </td>
-                      <td>{item.instanceKey || '—'}</td>
+                      <td>{item.instanceKey ? <a href={operateUrl(item.instanceKey)} target="_blank" rel="noopener noreferrer">{item.instanceKey} <ExternalLink size={13} /></a> : '—'}</td>
                       <td>{item.failureCode || item.failureReason || '—'}</td>
                       <td>{item.reconciliationAttempts}</td>
                       <td>{date(item.createdAt)}</td>
@@ -294,14 +350,13 @@ function ActivityTable({ row, view }: { row: Connection; view: View }) {
           {('instances' in data ? data.instances : data.records).length === 0 && (
             <div className="empty">No records found.</div>
           )}
-          {(cursor || data.next) && (
+          {(!history || cursor || data.next) && (
             <div className="pagination">
-              <button className="btn" disabled={!cursor} onClick={() => setCursor('')}>
-                Newest
-              </button>
-              <button className="btn" disabled={!data.next} onClick={() => setCursor(data.next || '')}>
-                Older <ChevronRight size={15} />
-              </button>
+              {!history && <button className="btn" disabled={cursors.length <= 1} onClick={() => { const previous = cursors.slice(0, -1); setCursors(previous); setCursor(previous[previous.length - 1]); }}><ChevronRight size={15} style={{ transform: 'rotate(180deg)' }} /> Newer</button>}
+              <span>Page {cursors.length}</span>
+              {!history && <button className="btn" disabled={!data.next} onClick={() => { const next = data.next || ''; setCursors((current) => [...current, next]); setCursor(next); }}>Older <ChevronRight size={15} /></button>}
+              {history && <button className="btn" disabled={!cursor} onClick={() => setCursor('')}>Newest</button>}
+              {history && <button className="btn" disabled={!data.next} onClick={() => setCursor(data.next || '')}>Older <ChevronRight size={15} /></button>}
             </div>
           )}
         </>
@@ -409,6 +464,7 @@ export function ConnectionDetails() {
       >
         <div className="filters">
           <Status value={row.status} />
+          <a className="btn" href={jaegerUrl(p.name, undefined, row.type === 'http' && row.profile.mode === 'MESSAGE_START' ? 'data-validator-worker' : 'flow-gateway')} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Jaeger traces</a>
           <button className="btn primary" disabled={pending} onClick={() => toggle(row)}>
             {action(row)}
           </button>
