@@ -14,6 +14,8 @@
 
 ## Product priorities (local development)
 
+**Local-first decision:** keep connection/profile and message creation, editing, validation, simulation and activation in Flow Gateway's shared FlowUI workspace. Implement new transport profiles (including JMS/MQ) directly in Gateway first. Gateway must start and perform local authoring/intake using its own database and required infrastructure without Flow Studio, Flow Manager, Flow Deploy or FlowConfig. Design-time authoring migration is deferred until the independent runtime and verified release/publication flow are ready; do not remove existing Gateway authoring APIs or UI.
+
 ### 1. Profile-driven HTTP ingestion — P0
 
 - [ ] Agree a unified payload-only ingestion endpoint selected by an active deployed profile. Keep legacy endpoints compatible during transition; engine-oriented commands/simulation are separate privileged operations.
@@ -23,16 +25,16 @@
 - [ ] Initially retain synchronous dispatch and durable reconciliation; discuss asynchronous durable inbox separately.
 - [ ] Add backward-compatibility, validation, duplicate/conflict, uncertain-dispatch and response tests.
 
-### 2. Flow Studio navigation and design-time authoring — P0
+### 2. Flow Studio navigation and design-time authoring — BPMN now, profile migration deferred
 
-- [ ] Studio workspace sidebar/routes for Workflows, Messages, Connections, Mappings, Destinations, Releases, Approvals and History, all in the single shared frontend.
-- [ ] Structured message editor: named/versioned definitions, description, JSON sample and schema validation; persistent revisions through Manager.
-- [ ] Structured Kafka/HTTP connection editor: transport fields, message/workflow references pinned to design revisions, concurrency, recovery and HTTP profile rules; validate and preview without starting a listener.
-- [ ] Mapping editor (JSLT) with input/output preview, validation and safe execution limits. Add destination-profile authoring and reference validation as needed.
+- [ ] Studio BPMN workflow workspace and worker catalog in the single shared frontend; Messages, Connections, Mappings, Destinations, Releases, Approvals and History are future design-time workspace routes.
+- [ ] (Deferred migration) Structured message editor: named/versioned definitions, description, JSON sample and schema validation; persistent revisions through Manager.
+- [ ] (Deferred migration) Structured Kafka/HTTP/new transport connection editor: transport fields, message/workflow references pinned to design revisions, concurrency, recovery and HTTP profile rules; validate and preview without starting a listener.
+- [ ] (Deferred migration) Mapping editor (JSLT) with input/output preview, validation and safe execution limits. Add destination-profile authoring and reference validation as needed.
 - [ ] BPMN/DMN model integration, worker catalog, properties, artifact revision history and immutable cross-artifact references. Design drafts must not mutate runtime.
 - [ ] Reuse appropriate existing Gateway UI forms; do not remove Gateway creation routes until feature parity and deployment validation.
 
-### 3. Flow Manager / Flow Deploy — P0
+### 3. Flow Manager / Flow Deploy — deferred integration after standalone Gateway development
 
 - [ ] Typed artifact validation and dependency manifest checks; reject missing/ambiguous or incompatible references.
 - [ ] Environment target registry; release request/review and immutable approved content. Production authenticated review and separation of duties belong to the security gate.

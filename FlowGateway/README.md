@@ -16,7 +16,7 @@ Independent Spring Boot runtime entry point for Kafka, HTTP and manual profile u
 
 For live frontend editing, follow the [standalone Vite instructions](../FlowUI/README.md#run-react-independently). The steps below also cover running the UI directly from Spring Boot.
 
-Flow Config is not required. Use JDK 21 and run from the repository root:
+Flow Config, Flow Studio, Flow Manager and Flow Deploy are not required to create profiles, define messages, activate connections or test ingestion locally. Use the Gateway Connections and Messages screens; new transport profiles will also be authored here until the future design-time migration. Use JDK 21 and run from the repository root:
 
 ```bash
 docker compose -f Infrastructure/docker-compose.yml up -d

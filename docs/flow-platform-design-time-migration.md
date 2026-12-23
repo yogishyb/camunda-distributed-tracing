@@ -2,6 +2,8 @@
 
 This supplements [the platform proposal](flow-platform-proposal.md) with the current shared FlowUI and Spring Boot hosting model.
 
+**Local development decision:** the ownership table below describes the future target, not a required local deployment topology. Keep connection profiles, message definitions and related configuration authoring in Gateway itself for now, including new transport connectors. Flow Studio remains useful for standalone BPMN modeling. Gateway must not require Flow Studio, Flow Manager, Flow Deploy or FlowConfig for authoring/testing. Defer moving editors and persistence to the design-time services until runtime capability, release publication and migration are verified.
+
 | Responsibility | Owner |
 |---|---|
 | BPMN, message, connection and mapping editing | Flow Studio, a workspace in shared FlowUI |
@@ -12,7 +14,7 @@ This supplements [the platform proposal](flow-platform-proposal.md) with the cur
 
 The first management increment has no runtime writes. The dedicated Manager database stores draft revisions and review manifests; Studio optionally calls it through fixed same-origin routes. Gateway continues reading its existing runtime database with no synchronous dependency on Manager or Studio.
 
-## Migration order
+## Future migration order (deferred for connection/message/mapping authoring)
 
 1. Persist design revisions and pin manifest items to immutable revisions; local review-only workflow.
 2. Add typed message and connection editors (reuse forms from Gateway where suitable), mapping authoring with preview, and BPMN design validation. Resolve references by immutable artifact revision, not mutable latest values.
