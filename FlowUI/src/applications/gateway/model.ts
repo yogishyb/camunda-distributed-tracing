@@ -26,7 +26,7 @@ interface KafkaRow {
 type HttpProfile = Profile & { mode: 'DIRECT' | 'MESSAGE_START' | 'CALLBACK' };
 export type Connection =
   (KafkaRow & { type: 'kafka' }) | { type: 'http'; profile: HttpProfile; status: 'Active' | 'Inactive' };
-export type FormKind = Transport | 'message';
+export type FormKind = Transport | 'connection' | 'message';
 
 export const endpoint = (row: Connection) =>
   (row.type === 'kafka' ? 'profiles' : 'http') + '/' + row.profile.id;

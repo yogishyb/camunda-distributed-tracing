@@ -21,7 +21,7 @@ import {
   Boxes,
 } from 'lucide-react';
 import { LinearProgress } from '@mui/material';
-import { Connection, Transport, action, pathFor, source, target, useGateway } from './model';
+import { Connection, action, pathFor, source, target, useGateway } from './model';
 import { Dropdown, PageTitle, Refresh, SearchBox, Status, TransportIcon } from './Controls';
 
 const names = { all: 'All', kafka: 'Kafka', http: 'HTTP' };
@@ -81,17 +81,10 @@ function RowActions({ row, link }: { row: Connection; link: string }) {
 function NewConnection() {
   const { openForm } = useGateway();
   return (
-    <Dropdown
-      className="btn primary"
-      items={(['kafka', 'http'] as Transport[]).map((t) => ({
-        title: names[t] + ' connection',
-        icon: <TransportIcon type={t} />,
-        run: () => openForm(t),
-      }))}
-    >
+    <button className="btn primary" onClick={() => openForm('connection')}>
       <Plus size={18} />
-      New connection
-    </Dropdown>
+      Create connection profile
+    </button>
   );
 }
 
