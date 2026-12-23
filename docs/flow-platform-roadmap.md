@@ -54,10 +54,11 @@
 ### 5. Mail worker resilience — P0 before dependent flow validation
 
 - [x] Reusable SMTP session, local authentication cooldown and reconnect tests; safe application log changes.
-- [ ] Implement worker-admission circuit breaker and transient pre-send failure threshold; avoid consuming retries for jobs deferred without attempting SMTP. See [SMTP circuit breaker design](../MailNotificationWorker/docs/smtp-circuit-breaker.md).
+- [x] Initial process-local worker-admission circuit breaker and transient pre-send failure threshold; preserve retries for jobs deferred without attempting SMTP (full Gradle/live Zeebe validation pending). See [SMTP circuit breaker design](../MailNotificationWorker/docs/smtp-circuit-breaker.md).
 - [ ] Verify pause/drain, one half-open probe, resume and request burst behavior using local SMTP and Zeebe/test doubles; no actual external mail in tests.
 - [ ] Correct `SIMULATED` to SMTP acceptance only after shared worker/BPMN contract and regression updates; never claim SMTP acceptance equals delivery.
-- [ ] Metrics, circuit/SMTP health and alerting (without recipients/body/credentials); notification duplicate prevention and uncertain-send recovery design.
+- [x] Local circuit state and SMTP counters via Micrometer, optional JMX; uncertain SMTP submission creates an incident instead of automatic resend.
+- [ ] Central circuit/SMTP health and alerting (without recipients/body/credentials); duplicate prevention, uncertain-send reconciliation, jitter and bounded deferral policy.
 
 ### 6. End-to-end product validation — P0
 

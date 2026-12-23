@@ -9,6 +9,10 @@ camunda:
 worker:
   job-type: mail-notification
   smtp-auth-backoff: ${SMTP_AUTH_BACKOFF:15m}
+  smtp-connection-failure-threshold: ${SMTP_CONNECTION_FAILURE_THRESHOLD:10}
+  smtp-connection-failure-window: ${SMTP_CONNECTION_FAILURE_WINDOW:30s}
+  smtp-connection-backoff: ${SMTP_CONNECTION_BACKOFF:30s}
+  smtp-circuit-check-interval: ${SMTP_CIRCUIT_CHECK_INTERVAL_MS:1000}
 
 observability:
   tracing:

@@ -5,3 +5,10 @@ spring:
     active: local
   main:
     keep-alive: true
+
+# Optional local JMX metrics; no network management endpoint is introduced.
+management:
+  jmx:
+    metrics:
+      export:
+        enabled: ${SMTP_JMX_METRICS_ENABLED:false}

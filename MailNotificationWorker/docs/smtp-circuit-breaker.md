@@ -1,8 +1,8 @@
 # SMTP circuit breaker and Zeebe job admission
 
-**Status:** Proposed enhancement (not implemented). Existing authentication cooldown is a partial circuit breaker. Do not change BPMN contracts or send real external mail in automated tests.
+**Status:** Initial process-local implementation. Live Zeebe validation and full Gradle test execution remain pending. Do not change BPMN contracts or send real external mail in automated tests.
 
-## Current implementation
+## Previous implementation (before this increment)
 
 `EmailService.send` is synchronized across the reusable SMTP transport. The first authentication failure sets `nextLogin` and closes the transport; later requests during the configured `SMTP_AUTH_BACKOFF` (default 15 minutes) throw locally before another SMTP login. This already prevents a 10,000-request login storm on one process (but not across replicas). The mail worker still receives activated jobs, and `AbstractJobHandler` decrements remaining retries on every exception (including the locally paused attempts). Default worker concurrency is 16 handler threads, up to 32 activated jobs. There is no explicit circuit state, admission pushback, threshold for other pre-send failures, or scheduled recovery independent of queued jobs.
 
@@ -16,7 +16,7 @@ Scope a breaker to the configured SMTP provider/account (not recipient or proces
 | OPEN | No login or send attempt, stop acquiring new mail jobs, record open deadline and reason. Handle already-activated jobs safely. |
 | HALF_OPEN | Permit exactly one bounded non-delivery SMTP connect/authentication probe. Other work remains deferred. Successful probe closes the circuit and resumes polling; failure reopens it with cooldown. |
 
-Suggested configurable starting policy (not agreed production tuning): open immediately for definite SMTP authentication rejection; use the existing 15-minute auth cooldown (provider-specific). For other transient **pre-send** connection failures, open after 10 actual failures in a rolling 30-second window and initially wait 30 seconds before probing. Apply bounded backoff/jitter for repeat outages and a maximum deferral/alert policy. Circuit short-circuits are not actual failure attempts and must not count toward the threshold. Permanent configuration problems need attention; payload/recipient-specific rejection does not imply provider outage.
+Suggested configurable starting policy (not agreed production tuning): open immediately for definite SMTP authentication rejection; use the existing 15-minute auth cooldown (provider-specific). For other transient **pre-send** connection failures, open after 10 actual failures in a rolling 30-second window and initially wait 30 seconds before probing. The initial implementation uses fixed cooldowns; bounded backoff/jitter for repeat outages and a maximum deferral/alert policy remain follow-up work. Circuit short-circuits are not actual failure attempts and must not count toward the threshold. Permanent configuration problems need attention; payload/recipient-specific rejection does not imply provider outage.
 
 Do not use a probe that sends a business email. Do not automatically treat an uncertain SMTP send outcome as a pre-send rejection or success; preserve evidence and define duplicate notification prevention/recovery separately.
 
@@ -29,6 +29,15 @@ Do not use a probe that sends a business email. Do not automatically treat an un
 - A real connection/auth failure may be counted according to retry policy. Distinguish it from the dedicated circuit-open/deferred outcome in the shared job handler; existing worker types keep their current retry semantics.
 - Jobs not activated by any healthy worker wait in Zeebe. Another worker/pod may still claim jobs while one circuit is OPEN; pause of one local handle is not global throttling. Start with per-process state; assess shared state keyed by provider/account and guarded probe ownership across replicas separately before production-wide coordination.
 - Do not sleep in handler threads, open/close the whole Camunda client, or allow a backlog to exhaust all business retries merely because admission is suspended.
+
+## Implementation increment
+
+- Added a process-local rolling-window circuit, immediate auth rejection handling, and independent half-open probe scheduler.
+- Shared handler recognizes explicit pre-execution deferral without reducing retry count; unrelated worker failure behavior stays unchanged.
+- Post-submission errors create an incident rather than automatically resubmitting email. Zeebe at-least-once semantics still require separate deduplication/reconciliation.
+- Added sanitized circuit transition logging, Micrometer state and counters, and optional local JMX export.
+- Added unit tests for concurrency, rolling window, single probe, repeated probe failure, admission lifecycle, retry preservation and uncertain delivery. The existing loopback server test remains in place.
+- A dependency-free Java 21 state machine smoke test passed; Gradle distribution download was blocked by the execution environment. Full Gradle and live Zeebe validation remain required before merging. Backoff jitter, maximum deferral policy, central metrics/Flow Gateway display and multi-pod coordination remain open.
 
 ## Acceptance criteria and tests
 
