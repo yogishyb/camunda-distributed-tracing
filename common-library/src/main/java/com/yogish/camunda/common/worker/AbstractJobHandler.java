@@ -28,6 +28,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private final Class<I> inputType;
     private JobWorker worker;
+    private boolean shuttingDown;
 
     protected AbstractJobHandler(CamundaClient client, String jobType, WorkflowTracing tracing, Class<I> inputType) {
         this.inputType = inputType;
@@ -39,7 +40,7 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     @PostConstruct
     public final synchronized void registerWorker() {
-        if (worker == null) {
+        if (!shuttingDown && worker == null) {
             worker = client.newWorker().jobType(jobType).handler(this).open();
             log.info("Registered worker for job type {}", jobType);
         }
@@ -47,6 +48,12 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
     @PreDestroy
     public final synchronized void closeWorker() {
+        shuttingDown = true;
+        pauseWorker();
+    }
+
+    /** Stop only this registration; a lifecycle controller may later register it again. */
+    protected final synchronized void pauseWorker() {
         if (worker != null) {
             worker.close();
             worker = null;
@@ -113,6 +120,18 @@ public abstract class AbstractJobHandler<I, O> implements JobHandler {
 
             output = new WorkerResult<>(Map.of(name, result));
 
+        } catch (DeferredJobException deferred) {
+            // No business execution was attempted. Preserve the existing retry budget.
+            int retries = Math.max(0, job.getRetries());
+            Duration backoff = deferred.backoff();
+            span.setAttribute("camunda.job.retries.remaining", retries);
+            client.newFailCommand(job.getKey())
+                    .retries(retries)
+                    .retryBackoff(backoff)
+                    .errorMessage(WorkerRetry.describe(jobType, deferred, backoff, retries))
+                    .send().join();
+            span.setAttribute("camunda.job.outcome", "deferred");
+            return;
         } catch (NonRetryableJobException failure) {
             WorkflowTracing.recordFailure(span, failure);
             span.setAttribute("camunda.job.retries.remaining", 0);
