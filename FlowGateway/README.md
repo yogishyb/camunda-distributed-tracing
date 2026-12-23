@@ -54,6 +54,17 @@ After installing the frontend dependencies, reload the Gradle project in Intelli
 | http://localhost:8081/flow-gateway/swagger-ui/index.html | Swagger |
 | http://localhost:8081/flow-gateway/actuator/health | Health |
 
+## Create a connection profile
+
+In the shared FlowUI, open **Connections → Create connection profile**, select the protocol/provider, enter the displayed configuration and bind the message definition and workflow (direct starts only). Kafka cluster and topic choices are discovered using existing Gateway APIs. Save creates an inactive profile; activation remains explicit.
+
+The provider catalog and form schema are served by Gateway:
+
+- `GET /api/inbound/connectors` — currently supported runtime providers.
+- `GET /api/inbound/connectors/{provider}/schema` — configuration fields, defaults, option discovery, workflow-binding rules and the compatible typed create path.
+
+Kafka and HTTP continue to use their existing create, validation, persistence, recovery and activation APIs. This first increment does not add an IBM MQ/JMS listener or a generic profile database. Unsupported connectors are not advertised. See [connector catalog design](docs/connector-catalog.md).
+
 ## Local configuration
 
 The default Spring profile is `local`. Edit [application-local.yml](src/main/resources/application-local.yml) or override the existing environment variables (including `FLOW_GATEWAY_PORT`, `FLOW_GATEWAY_CONTEXT_PATH`, `PROFILE_DB_URL`, `PROFILE_DB_USER`, `PROFILE_DB_PASSWORD`, `CAMUNDA_GRPC_ADDRESS`, `CAMUNDA_REST_ADDRESS`, `PROFILE_KAFKA_BOOTSTRAP` and `OTEL_TRACES_ENDPOINT`). Use environment variables or a secret store for real credentials. FlowConfig and `FLOW_CONFIG_URL` are no longer used by Gateway.

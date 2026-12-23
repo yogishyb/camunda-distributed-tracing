@@ -16,6 +16,14 @@
 
 **Local-first decision:** keep connection/profile and message creation, editing, validation, simulation and activation in Flow Gateway's shared FlowUI workspace. Implement new transport profiles (including JMS/MQ) directly in Gateway first. Gateway must start and perform local authoring/intake using its own database and required infrastructure without Flow Studio, Flow Manager, Flow Deploy or FlowConfig. Design-time authoring migration is deferred until the independent runtime and verified release/publication flow are ready; do not remove existing Gateway authoring APIs or UI.
 
+### Connector catalog and multi-transport ingestion — P0/P1
+
+- [x] Initial Gateway provider catalog and metadata-driven creation form for working Kafka and HTTP connectors; existing typed save/validation APIs preserved.
+- [ ] Extract reusable provider-specific creation, validation and listener lifecycle adapters; implement IBM MQ (Jakarta JMS) queues first, then ActiveMQ Artemis. Register providers in the catalog only when their runtime implementation is available.
+- [ ] Extend transport-independent ingestion identity, receipt, recovery and reconciliation without losing existing Kafka/HTTP guarantees; document JMS transaction boundaries, broker redelivery and lost acknowledgement tests.
+- [ ] Add connectivity testing and edit/clone of inactive profiles; add secure credential references and provider-specific configuration validation before new network connectors are production enabled.
+- [ ] Add RabbitMQ, generic AMQP 1.0, Azure Service Bus, SQS and SFTP incrementally, with separate delivery semantics and tests.
+
 ### 1. Profile-driven HTTP ingestion — P0
 
 - [ ] Agree a unified payload-only ingestion endpoint selected by an active deployed profile. Keep legacy endpoints compatible during transition; engine-oriented commands/simulation are separate privileged operations.
